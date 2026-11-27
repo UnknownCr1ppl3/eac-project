@@ -1,1 +1,1 @@
-echo channel2-ok
+Get-ItemProperty 'HKLM:\SOFTWARE\NVIDIA Corporation\Global' | Format-List

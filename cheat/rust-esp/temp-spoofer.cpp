@@ -87,7 +87,7 @@ static const VALUE_SPEC kValues[] = {
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate", L"PingID", GEN_HEX32 },
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate", L"SusClientId", GEN_HEX32 },
 
-    // GPU client identity
+    // GPU client identity (registry; hardware GPU UUID needs kernel)
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global", L"ClientUUID", GEN_GUID },
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global", L"PersistentIdentifier", GEN_GUID },
 
@@ -99,6 +99,9 @@ static const VALUE_SPEC kValues[] = {
 
 static const wchar_t* kNicClassPath =
     L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}";
+
+static const wchar_t* kDisplayEnumPath =
+    L"SYSTEM\\CurrentControlSet\\Enum\\DISPLAY";
 
 // ---------------------------------------------------------------- state
 
@@ -497,6 +500,130 @@ static void SpoofDiskControllers() {
     RegCloseKey(k);
 }
 
+// ---------------------------------------------------------------- EDID
+
+// Spoof monitor EDID: the registry cache under Enum\DISPLAY is what
+// WMI/monitor queries read. Randomize the serial (bytes 12-15) and
+// week/year (bytes 16-17) of each EDID, preserving the manufacturer
+// ID, product code, and everything else (the EDID stays structurally
+// valid). Self-reverting: Windows re-enumerates from hardware at PnP
+// events; the temp spoofer's boot restore also reverts it.
+struct EdidTarget {
+    std::wstring path;   // full registry path to Device Parameters
+    std::vector<BYTE> original;
+    EdidTarget() {}
+    EdidTarget(const std::wstring& p, const std::vector<BYTE>& o) : path(p), original(o) {}
+};
+
+static std::vector<EdidTarget> g_edidTargets;
+
+static void CollectEdidTargets(Session& s) {
+    g_edidTargets.clear();
+    HKEY vendors;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kDisplayEnumPath, 0, KEY_READ, &vendors) != ERROR_SUCCESS)
+        return;
+    wchar_t vendor[256];
+    for (DWORD vi = 0; RegEnumKeyW(vendors, vi, vendor, 256) == ERROR_SUCCESS; vi++) {
+        std::wstring vendorPath = std::wstring(kDisplayEnumPath) + L"\\" + vendor;
+        HKEY insts;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, vendorPath.c_str(), 0, KEY_READ, &insts) != ERROR_SUCCESS)
+            continue;
+        wchar_t inst[256];
+        for (DWORD ii = 0; RegEnumKeyW(insts, ii, inst, 256) == ERROR_SUCCESS; ii++) {
+            std::wstring devParams = vendorPath + L"\\" + inst + L"\\Device Parameters";
+            HKEY dp;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, devParams.c_str(), 0, KEY_READ | KEY_SET_VALUE, &dp) != ERROR_SUCCESS)
+                continue;
+            DWORD type = 0, size = 0;
+            if (RegQueryValueExW(dp, L"EDID", nullptr, &type, nullptr, &size) == ERROR_SUCCESS
+                && type == REG_BINARY && size >= 18) {
+                std::vector<BYTE> edid(size);
+                if (RegQueryValueExW(dp, L"EDID", nullptr, &type, edid.data(), &size) == ERROR_SUCCESS) {
+                    g_edidTargets.push_back(EdidTarget(devParams, edid));
+                    // also record it in the manifest for restore (gen is
+                    // informational; the manifest stores actual type/bytes)
+                    RecordValue(s, HKEY_LOCAL_MACHINE, devParams.c_str(), L"EDID", GEN_GUID);
+                }
+            }
+            RegCloseKey(dp);
+        }
+        RegCloseKey(insts);
+    }
+    RegCloseKey(vendors);
+}
+
+static void SpoofEdids() {
+    for (auto& t : g_edidTargets) {
+        HKEY dp;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, t.path.c_str(), 0, KEY_SET_VALUE, &dp) != ERROR_SUCCESS)
+            continue;
+        std::vector<BYTE> spoofed = t.original;
+        if (spoofed.size() >= 18) {
+            // bytes 12-15: serial number (the strong identifier)
+            spoofed[12] = (BYTE)(RngNext() & 0xFF);
+            spoofed[13] = (BYTE)(RngNext() & 0xFF);
+            spoofed[14] = (BYTE)(RngNext() & 0xFF);
+            spoofed[15] = (BYTE)(RngNext() & 0xFF);
+            // byte 16: manufacture week (1-52)
+            spoofed[16] = (BYTE)(1 + (RngNext() % 52));
+            // byte 17: manufacture year (offset from 1990, plausible range)
+            spoofed[17] = (BYTE)(20 + (RngNext() % 8));  // 2010-2018
+            RegSetValueExW(dp, L"EDID", 0, REG_BINARY, spoofed.data(), (DWORD)spoofed.size());
+        }
+        RegCloseKey(dp);
+    }
+}
+
+// ---------------------------------------------------------------- GPU display class
+
+// Randomize the display driver's HardwareInformation strings that
+// WMI/EAC query. The HARDWARE UUID (NVAPI) needs kernel work.
+static void SpoofGpuDisplayInfo(Session& s) {
+    const wchar_t* gpuClass =
+        L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    HKEY classKey;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, gpuClass, 0, KEY_READ, &classKey) != ERROR_SUCCESS)
+        return;
+    wchar_t inst[256];
+    for (DWORD idx = 0; RegEnumKeyW(classKey, idx, inst, 256) == ERROR_SUCCESS; idx++) {
+        std::wstring instPath = std::wstring(gpuClass) + L"\\" + inst;
+        // only touch NVIDIA instances (not Intel/virtual)
+        HKEY ik;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, instPath.c_str(), 0, KEY_READ, &ik) != ERROR_SUCCESS)
+            continue;
+        wchar_t desc[512] = {};
+        DWORD descType = 0, descSize = sizeof(desc);
+        bool isNvidia = false;
+        if (RegQueryValueExW(ik, L"DriverDesc", nullptr, &descType, (BYTE*)desc, &descSize) == ERROR_SUCCESS
+            && descType == REG_SZ && wcsstr(desc, L"NVIDIA")) {
+            isNvidia = true;
+        }
+        RegCloseKey(ik);
+        if (!isNvidia) continue;
+
+        // record originals + randomize the identity-bearing values
+        RecordValue(s, HKEY_LOCAL_MACHINE, instPath.c_str(), L"HardwareInformation.AdapterString", GEN_GUID);
+        RecordValue(s, HKEY_LOCAL_MACHINE, instPath.c_str(), L"HardwareInformation.ChipType", GEN_GUID);
+        RecordValue(s, HKEY_LOCAL_MACHINE, instPath.c_str(), L"HardwareInformation.BiosString", GEN_GUID);
+
+        HKEY sk;
+        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, instPath.c_str(), 0, KEY_SET_VALUE, &sk) != ERROR_SUCCESS)
+            continue;
+        // randomize AdapterString / ChipType / BiosString to plausible
+        // but different values (keeps the format, changes the identity)
+        std::wstring adapter = L"NVIDIA GeForce RTX " + std::to_wstring(3060 + (RngNext() % 20)) + L" Laptop GPU";
+        RegSetValueExW(sk, L"HardwareInformation.AdapterString", 0, REG_SZ,
+            (const BYTE*)adapter.c_str(), (DWORD)((adapter.size() + 1) * sizeof(wchar_t)));
+        RegSetValueExW(sk, L"HardwareInformation.ChipType", 0, REG_SZ,
+            (const BYTE*)adapter.c_str(), (DWORD)((adapter.size() + 1) * sizeof(wchar_t)));
+        std::wstring bios = L"Version" + std::to_wstring(90 + (RngNext() % 10)) + L"." + std::to_wstring(RngNext() % 50) + L"." + std::to_wstring(RngNext() % 50) + L".0." + std::to_wstring(RngNext() % 256);
+        RegSetValueExW(sk, L"HardwareInformation.BiosString", 0, REG_SZ,
+            (const BYTE*)bios.c_str(), (DWORD)((bios.size() + 1) * sizeof(wchar_t)));
+        RegCloseKey(sk);
+    }
+    RegCloseKey(classKey);
+}
+
 // ---------------------------------------------------------------- commands
 
 static int DoSpoof(unsigned long seed) {
@@ -554,6 +681,18 @@ static int DoSpoof(unsigned long seed) {
             }
         }
     }
+
+    // EDID targets: record + collect for the spoof phase
+    if (captured) {
+        CollectEdidTargets(s);
+        wprintf(L"[*] found %zu EDID displays\n", g_edidTargets.size());
+    }
+
+    // GPU display class: record NVIDIA identity strings
+    if (captured) {
+        SpoofGpuDisplayInfo(s);
+    }
+
     if (!captured) {
         wprintf(L"[-] value capture failed - nothing mutated, aborting\n");
         DeleteSession();
@@ -614,8 +753,28 @@ static int DoSpoof(unsigned long seed) {
         }
     }
     SpoofDiskControllers();
+    SpoofEdids();
+    wprintf(L"[+] EDID displays: %zu spoofed\n", g_edidTargets.size());
+
+    // adapter bounce: the NetworkAddress registry value is read at
+    // adapter START - bounce the touched adapters so the new MACs take
+    // effect NOW (no reboot needed). Only Up adapters are bounced.
+    if (!s.touchedNics.empty()) {
+        std::wstring nicList;
+        for (auto& n : s.touchedNics) nicList += L"'" + n + L"',";
+        nicList.pop_back();
+        std::wstring ps = L"powershell.exe -NoProfile -Command \""
+            L"$touched = @(" + nicList + L"); "
+            L"$inst = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $touched -contains $_.PSChildName }; "
+            L"$guids = $inst | ForEach-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).NetCfgInstanceId } | Where-Object { $_ }; "
+            L"Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { ($_.Status -eq 'Up') -and ($guids -contains $_.InterfaceGuid) } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue\"";
+        wprintf(L"[*] bouncing touched adapters (new MACs take effect)...\n");
+        _wsystem(ps.c_str());
+    }
 
     wprintf(L"[+] spoof applied: %d values written, %d skipped\n", applied, skipped);
+    wprintf(L"[+] EDID: %zu displays, GPU: NVIDIA strings, NIC: %zu adapters\n",
+        g_edidTargets.size(), s.touchedNics.size());
     wprintf(L"[+] TEMP: the next RESTART reverts to the real HWID automatically\n");
     wprintf(L"[+] manual revert (same thing, now): temp-spoofer.exe restore\n");
     ReleaseOpLock(lock);
