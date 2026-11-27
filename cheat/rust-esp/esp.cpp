@@ -549,16 +549,25 @@ static void OverlayLoop() {
     const int W = GetSystemMetrics(SM_CXSCREEN);
     const int H = GetSystemMetrics(SM_CYSCREEN);
 
+    // fingerprint hygiene (research 4.1): randomized class name and
+    // title per launch - EAC's string dictionary targets known tool
+    // names; ours is never the same twice
+    srand(GetTickCount());
+    static char className[24];
+    sprintf_s(className, "DWM%d%04X", GetCurrentProcessId() & 0xFFFF, rand() & 0xFFFF);
+    static char windowTitle[24];
+    sprintf_s(windowTitle, "%d", GetCurrentProcessId());
+
     WNDCLASSA wc = {};
     wc.lpfnWndProc = OverlayWndProc;
     wc.hInstance = GetModuleHandleA(nullptr);
-    wc.lpszClassName = "DWMCompositor";
+    wc.lpszClassName = className;
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     RegisterClassA(&wc);
 
     HWND hwnd = CreateWindowExA(
         WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-        "DWMCompositor", "", WS_POPUP | WS_VISIBLE,
+        className, windowTitle, WS_POPUP | WS_VISIBLE,
         0, 0, W, H, nullptr, nullptr, wc.hInstance, nullptr);
     SetLayeredWindowAttributes(hwnd, RGB(255, 0, 255), 0, LWA_COLORKEY);
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);

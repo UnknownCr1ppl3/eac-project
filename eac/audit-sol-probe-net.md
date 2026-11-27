@@ -1034,3 +1034,26 @@ found. The two registry fail-open paths above can still lose an original value
 or discard recovery state without proving absence and are test blockers.
 
 VERDICT: NOT READY — blockers: `RecordValue` still converts non-not-found capture errors into “originally absent,” and absent-value verification still accepts every `RegQueryValueExW` failure as proof of absence.
+
+## SEAL
+
+**Seal-round scope (2026-11-27).** Checked only the two remaining
+`temp-spoofer.cpp` registry fail-open edits identified in `READINESS CLOSED`.
+
+* **`RecordValue`: PASS.** A failed `RegOpenKeyExW` records `exists = 0` only
+  for `ERROR_FILE_NOT_FOUND` or `ERROR_PATH_NOT_FOUND`; every other open error
+  returns `false`. The initial `RegQueryValueExW` size probe records absence
+  only for `ERROR_FILE_NOT_FOUND`; every other query error closes the key and
+  returns `false`. This exactly implements the required capture discipline and
+  causes the existing caller loops to abort before mutation.
+* **Absent-value verification: PASS.** For `r.exists == 0`, the condition
+  `q == ERROR_SUCCESS || q != ERROR_FILE_NOT_FOUND` increments `mismatched` for
+  every result except `ERROR_FILE_NOT_FOUND`. The first term is redundant
+  because `ERROR_SUCCESS != ERROR_FILE_NOT_FOUND`, but the expression is
+  logically equivalent to `q != ERROR_FILE_NOT_FOUND`: success, access,
+  handle, I/O, and all other errors fail verification, while only genuine
+  value-not-found passes.
+
+No new defect was introduced in either reviewed edit.
+
+VERDICT: READY TO TEST
