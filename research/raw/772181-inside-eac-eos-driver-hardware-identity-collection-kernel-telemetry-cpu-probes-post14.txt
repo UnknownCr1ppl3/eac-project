@@ -1,0 +1,4 @@
+﻿AUTHOR: xSquad | DATE: 15th September 2026, 10:56 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+The TPM public material is similar to what I posted before btw if you capture it at runtime.

@@ -1,0 +1,4 @@
+﻿AUTHOR: ecco271k | DATE: 10th October 2026, 09:15 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+if you dont mind me asking how did you get a pdb? would be helpful if you shared it

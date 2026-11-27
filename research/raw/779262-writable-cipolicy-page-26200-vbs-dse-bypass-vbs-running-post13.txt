@@ -1,0 +1,7 @@
+﻿AUTHOR: Aiaric | DATE: 4th November 2026, 05:32 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/779262-writable-cipolicy-page-26200-vbs-dse-bypass-vbs-running.html
+---
+doesn't take years of searching for something with hvci... it's actually relatively straight forward if you're
+ using a hypervisor. securekernel has its symbols public and while hvax/hvix doesn't, we live in the modern da
+y of frontier models capable of being better reverse engineers than most here would ever be. edit; nvm i misun
+derstood the context, ignore me.

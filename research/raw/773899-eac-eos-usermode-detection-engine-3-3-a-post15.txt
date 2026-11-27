@@ -1,0 +1,6 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 28th September 2026, 01:43 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/773899-eac-eos-usermode-detection-engine-3-3-a.html
+---
+I'm fully aware that i didn't mention the specific detection tricks used by eac cuz most of them are on my dis
+k right now and i could make a part 4 but these posts were simply to show the basics. and honestly i'm not sur
+e if i should post every detection vector, but send me a dm if you'd like to discuss about it.

@@ -1,0 +1,7 @@
+﻿AUTHOR: alexanderyy | DATE: 15th October 2026, 08:43 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+Where are the admins? it literally is named after the p2c that got reversed I doubt this is even the full thin
+g of that p2c, because EAC has done checks for a very similair project that just maps everything and lets it s
+it and this idea has been discussed on here many times before. Just takes one interrupt and check what is mapp
+ed into the process to detect this

@@ -1,0 +1,5 @@
+﻿AUTHOR: xSquad | DATE: 30th September 2026, 07:40 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774531-windows-11-26h2-ring-0-anti-cheat.html
+---
+they had variants even on the 26100 subsystem this is the last ntoskrnl from Win 11 26H2 I got also it works w
+ell on KEVLAR even if it's kinda slow

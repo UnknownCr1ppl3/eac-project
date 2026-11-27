@@ -1,0 +1,4 @@
+﻿AUTHOR: BigD1ck666 | DATE: 15th October 2026, 12:20 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+U use superfetch (windows feature) ?. And a vuln driver ? Like MyPortIO.sys ?

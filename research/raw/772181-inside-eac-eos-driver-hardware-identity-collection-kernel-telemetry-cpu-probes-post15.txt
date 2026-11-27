@@ -1,0 +1,5 @@
+﻿AUTHOR: lauralex | DATE: 16th September 2026, 01:30 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Yeah, I read it. I might do some runtime inspection in pt. 2, especially for the usermode component. BTW, the 
+OP is going to be continuously updated and refined!

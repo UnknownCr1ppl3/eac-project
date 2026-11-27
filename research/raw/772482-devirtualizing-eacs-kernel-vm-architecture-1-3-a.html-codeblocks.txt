@@ -1,0 +1,49 @@
+﻿=== CODE ===
+File:        EasyAntiCheat_EOS.sys (in-memory kernel dump)
+Size:        0x2B50000 dumped (~43MB)
+Build:       3.2.0
+ImageBase:   0xFFFFF80641730000 runtime / 0x140000000 preferred
+Imports:     FLTMGR.SYS!FltRegisterFilter (only import)
+RUNTIME_FUNCTIONs: 5,438
+
+=== CODE ===
+A. mov eax, <rel32>; add rax, [r12+off]; jmp rax
+B. mov rbp, [r12+0x190]; jmp rbp          ; operand-staged target
+C. mov rsp,r12; call vmexit; lea rsp,+0x1c0; call <native>;
+   lea rsp,-0x1c0; call vmenter; jmp <cell>   ; the corolla spine:
+                                              ; every native call
+
+=== CODE ===
+ret                       182,659
+jmp rax                    14,517
+jmp rbp                     4,629
+call [rsp+8] bridges       10,757
+r12 ctx references         ~89,000
+Â 
+privileged instructions inside the VM:
+  syscall        221      rdtsc        1,060
+  rdmsr/wrmsr    178      mov cr*/dr*    110
+  cpuid           69      int 0x29       352
+  swapgs          24      wbinvd       1,228
+  rdpmc / in / out / sidt   present
+
+=== CODE ===
+{ ntoskrnl 0xFFFFF8068E200000, size 0x1450000,
+  "10.0.26100.8036_64_4473D78D" }     ; module record w/ build tracking
+{ ntos+0x200000, size 0x4F4477 }      ; ntoskrnl .text integrity range
+mouclass.sys + 0xF790                 ; watch pointer into mouse class driver
+ntos .data + 0xE00B68                 ; watched kernel global
+ntdll 0x7FFC58512D60                  ; watched usermode pointer
+
+=== CODE ===
+module census       module-list walk + per-module version records
+file interception   FltRegisterFilter minifilter (sole import)
+image vetting       SeRegisterImageVerificationCallback (prior decoded table)
+input stack         mouclass code pointer (stored record)
+kernel integrity    ntos .text hash range (above)
+privileged ops      in-VM cr/dr/msr/cpuid/rdtsc/syscall/swapgs/int29
+fingerprint         MBR/MAC/IP/UUID/partition/CD/LUN format strings
+caller vetting      token-integrity checks (SeQueryInformationToken)
+comms               EOSBin shared section + 3 KEVENTs; no device object,
+                    no static IOCTL surface (part 2)
+

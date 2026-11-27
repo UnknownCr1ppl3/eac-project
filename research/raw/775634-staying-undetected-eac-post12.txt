@@ -1,0 +1,9 @@
+﻿AUTHOR: hitome55 | DATE: 9th October 2026, 03:20 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775634-staying-undetected-eac.html
+---
+vulnerable drivers are not a dead method by any means. especially if it is a new vuln driver (even better for 
+just 1 person using it). it is not a long term solution, and i don't believe op has the skillset just yet to f
+ind them but the method itself is not dead. there are many p2cs who just cycle out vuln drivers every 1-4 week
+s without issue. i believe i have stated before, but you can use a detected vuln driver to gain initial kernel
+ access so long as you don't have any traces/detected drivers loaded while the anticheat is running. what you 
+do in the kernel is up to imagination.

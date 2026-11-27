@@ -1,0 +1,6 @@
+﻿AUTHOR: lauralex | DATE: 15th September 2026, 03:28 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Yeah, this is only pt.1, also I [removed]ed up the writeup. I'm gonna fix it, there's some stuff missing. [rem
+oved]ing AI deleted some really important information for some reason (e.g., all MMIO accesses, PCI config rea
+ds and more...)

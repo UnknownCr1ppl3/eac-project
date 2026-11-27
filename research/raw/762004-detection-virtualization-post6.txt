@@ -1,0 +1,11 @@
+﻿AUTHOR: m3tal_dragon | DATE: 13th July 2026, 06:16 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+Well that's exactly my point... nothing here is new, and this is the anti-cheat bypass sub-forum after all. Th
+ere are literally countless ways to detect virtualization, and really no reason not to just hide in Hyper-V in
+stead of nesting hypervisors. If you really want to bypass virtualization detection you must look as legitimat
+e at possible. Most major anti-cheats require you to run Hyper-V these days anyway(ironic I know). I was just 
+pointing out that timing checks are pointless to bypass... if the hypervisor is legitimate it should have non-
+bare metal timings anyway you know? TPM boot attestation is the sole thing keeping this(hypervisors in general
+) from becoming mainstream. That's why I brought that up... timings aren't really used anymore for detection o
+r flagging due to the wide-spread usage of Hyper-V.

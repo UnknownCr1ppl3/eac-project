@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "sklib",
+  "version": "1.0.0",
+  "dependencies": [
+    {
+      "name": "zydis",
+      "platform": "x64"
+    }
+  ],
+  "overrides": [
+    { "name": "zydis", "version": "3.2.1" }
+  ],
+  "builtin-baseline": "74f5ea45ca78988784b810ad9bbb148ea7ff76d8"
+}
+
+
+
+

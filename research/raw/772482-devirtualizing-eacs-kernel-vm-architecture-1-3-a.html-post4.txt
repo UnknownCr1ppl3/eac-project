@@ -1,0 +1,5 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 17th September 2026, 04:43 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772482-devirtualizing-eacs-kernel-vm-architecture-1-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: the architecture (part 1/3)
+---
+yeah i used AI to make this report, but chatgpt didn't help devirtualizing EAC Will do. i'll also add the SHA256 of the binary

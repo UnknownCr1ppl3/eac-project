@@ -1,0 +1,142 @@
+﻿AUTHOR: obby1234 | DATE: 12th July 2026, 04:36 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+I spent some time looking into hypervisor timing checks and vm detection ( kvm ) and why normal concealment me
+thods do not address all of them. CPUID results, MSRs, control-register behavior, and VMX instructions can oft
+en be virtualized or filtered. Timing is harder because a VM exit has a real hardware cost. The main distincti
+on is between checks that use the guest's TSC and checks that observe progress on another logical processor. T
+his post covers both, using VMAware's current timer implementation as the source-backed example. The EAC secti
+on is based on a publicly discussed reconstruction. It should not be treated as verified source code from ever
+y current EAC version. The Basic Problem On Intel VT-x, CPUID executed in VMX non-root operation causes an unc
+onditional VM exit. The processor leaves guest execution, saves the required guest state, loads host state, ru
+ns the exit handler, and returns through VM entry. The exact latency depends on the processor, enabled mitigat
+ions, VMCS configuration, cache state, and handler implementation. There is no universal cycle count or ratio 
+that applies to every Intel system. The important point is that the transition takes time. A detector can meas
+ure that delay with RDTSC, or it can observe how much work another logical processor completes while the exit 
+is handled. Changing the measured logical processor's virtual TSC does not directly change a counter being upd
+ated by another logical processor. VMAware's Cross-Core Timer VMAware's Windows x86 timer check uses a counter
+ thread and a trigger thread. The counter thread repeatedly increments a shared value. The trigger thread comp
+ares the number of counter increments observed while executing CPUID against a serializing reference. The thre
+ads are assigned different logical processors. VMAware attempts to avoid SMT siblings and use separate physica
+l cores whenever possible, but that placement is a preference rather than an absolute guarantee on every topol
+ogy. The shared state in the current src/vmaware.hpp is: The separate alignment reduces unintended false shari
+ng between the fields. The counter itself is intentionally shared. The source describes the counter access as 
+an intentional data race. Volatile is not portable C++ synchronization, so this implementation relies on the b
+ehavior of the supported compilers and x86 platform. The current counter thread is: The counter values are sof
+tware-clock ticks. They are not processor cycles. Thread Placement VMAware requires at least two available log
+ical processors. If it cannot generate valid affinity masks, the timer check returns false instead of running 
+with an unsupported layout. Its placement logic attempts to: Place the counter near the middle of the availabl
+e logical processors. Keep the counter and trigger threads off the same physical core when possible. Keep both
+ threads in the same NUMA node or AMD CCD when possible. Avoid the first and last logical processors when poss
+ible. Randomize the trigger selection when multiple valid candidates remain. These rules reduce topology and s
+cheduling noise, but they do not guarantee the same placement on every system. Reference and Test Instructions
+ On an Intel processor reporting SERIALIZE support, VMAware compares CPUID against one SERIALIZE instruction. 
+If that Intel path is unavailable, it uses eight LFENCE instructions as the reference. The tested operation is
+ CPUID leaf 0. The current helper is: The MSVC path uses leaf 0 because it is stable and avoids relying on an 
+invalid CPUID leaf. Measurement Logic The following is reduced pseudocode matching the behavior of the SERIALI
+ZE path: When SERIALIZE is not used, the reference measurement executes eight LFENCE instructions: The synchro
+nization loops confirm that the counter is making progress before each measurement. This makes a basic strateg
+y of pausing the counter thread less useful. It does not prove that the counter cannot be paused during the me
+asured interval. It only verifies forward progress before the timing window begins. Sampling and Warm-Up VMAwa
+re derives a seed from a compile-time value and several stack addresses. It then chooses a batch size between 
+30,000 and 70,000 samples: It allocates two sample buffers and attempts to lock them: The return values from V
+irtualLock are not checked. It is therefore accurate to say that VMAware attempts to lock the buffers, not tha
+t locking is guaranteed. Before collecting samples, the implementation: Calls SleepEx(0, FALSE) before the war
+m-up phase. Sets the process to ABOVE_NORMAL_PRIORITY_CLASS. Sets both threads to THREAD_PRIORITY_HIGHEST. All
+ocates the sample buffers. Attempts to lock the buffers with VirtualLock. Runs 12 million arithmetic iteration
+s as a warm-up. Performs three measurement trials. Variable Work Between Samples VMAware performs a variable a
+mount of arithmetic after each sample pair: The number of rounds ranges from 64 to 2111. This makes the interv
+al between samples less regular. Sampling Statistics For each trial, VMAware sorts the valid samples, removes 
+the lowest and highest quarters, and averages the middle half: This is an interquartile trimmed mean, not a me
+dian. Removing the extremes reduces the effect of scheduling interruptions, SMI activity, and other outliers. 
+Three-Trial Selection VMAware runs three trials. It independently keeps the lowest CPUID latency and the lowes
+t reference latency: It does not calculate one ratio for each trial and select the lowest ratio. The selected 
+numerator and denominator can come from different trials. The final ratio is: These values are software-counte
+r ticks, not CPU cycles. Threshold Selection The current threshold logic is: The thresholds are: []Default: 2.
+5 []Intel with Hyper-V detected as host: 17.5 Non-Intel with Hyper-V detected as host: 45.0 The relaxed thresh
+old is selected through util::hyper_x(). It is not selected only from CPUID leaf 1's hypervisor-present bit. T
+he normal detection condition is: Counter-Interference Check VMAware also flags selected latency values that a
+re unusually high or exactly one: The source describes high values as a possible footprint of repeated cross-c
+ore interrupt interference. The value 2000 refers to software-counter ticks. It does not mean 2000 CPU cycles.
+ This is a heuristic. It flags suspicious results but does not prove that every matching result was caused by 
+IPI-based interference. Why TSC Manipulation Does Not Directly Solve It A basic single-core timing check may m
+easure CPUID with RDTSC: A hypervisor can influence the guest's TSC view through mechanisms such as TSC offset
+ting and, where supported, TSC scaling. Depending on its configuration, it may also intercept RDTSC or RDTSCP.
+ VMAware does not use the TSC as its timer. It observes increments performed by another logical processor. Cha
+nging the measured processor's virtual TSC does not directly change the shared counter. That is why a TSC-only
+ workaround does not address this measurement. The shared counter is not literally outside the hypervisor's co
+ntrol. A hypervisor can influence virtual processor scheduling, interrupt delivery, and guest execution. The d
+ifficult part is doing so without also affecting the reference measurement, blocking the synchronization loops
+, or creating another detectable pattern. It is more accurate to say that VMAware's method resists ordinary TS
+C manipulation than to claim that it is impossible to influence under every threat model. EAC-Attributed RDTSC
+ Check A timing check attributed to an EAC build has been discussed as a simpler single-core design. The recon
+structed logic raises IRQL, measures CPUID with RDTSC, measures an RDTSC-only baseline, and compares the accum
+ulated values. This is not VMAware code. The exact implementation, iteration count, report format, thresholds,
+ and continued use in current EAC versions must be verified against a specific binary. The following is explan
+atory pseudocode based on that reconstruction, not authenticated current EAC source: Raising IRQL suppresses m
+askable interrupts handled at lower IRQLs and reduces some measurement noise. It does not suppress every sourc
+e of interruption, including SMI and NMI. This design still measures time through the TSC on the same logical 
+processor. It is therefore different from VMAware's cross-core software clock. TSC virtualization can influenc
+e the result of an RDTSC-based check. It cannot directly change increments already made to VMAware's shared co
+unter. Any claim about EAC's exact thresholds or current implementation should include the analyzed module ver
+sion, file hash, function location, and relevant disassembly or decompiler output. Other Timing Patterns Detec
+tors and anti-cheat systems may use several timing patterns: RDTSC, CPUID, RDTSC: Measures CPUID through the g
+uest TSC. The clock is virtualizable. RDTSCP around an intercepted operation: Adds ordering and a processor id
+entifier, but still depends mainly on virtualized architectural state. TSC compared with HPET or the ACPI PM t
+imer: Uses multiple clock sources and checks whether they remain consistent. Cross-core TSC comparison: Compar
+es TSC values obtained on different logical processors and may detect synchronization or migration problems. C
+ross-core shared counter: Measures progress made by another logical processor and is not directly changed by T
+SC offsetting. Specific claims about BattlEye, Vanguard, EAC, or another anti-cheat should be tied to a named 
+build and reproducible analysis. These products change frequently, so an old reconstruction should not be pres
+ented as a current implementation. Intel VT-x Intel documents CPUID as an instruction that causes an unconditi
+onal VM exit when executed in VMX non-root operation. There is no ordinary pin-based, primary, secondary, or t
+ertiary VM-execution control that allows guest CPUID to execute natively in VMX non-root operation. This guara
+ntees that CPUID has an exit path on Intel VMX. It does not establish a universal timing ratio. The observed r
+esult depends on: Processor generation. VM-exit and VM-entry implementation. Enabled security mitigations. VMC
+S configuration. Cache and translation state. CPUID handler implementation. Host scheduling and interrupts. Th
+e detector's reference operation. Claims such as a fixed 3x or 4x minimum should be treated as measurements fr
+om a particular platform unless they are backed by results from the exact hardware and configuration being dis
+cussed. AMD SVM AMD SVM provides a configurable CPUID intercept in the VMCB. Conceptually, a hypervisor can cl
+ear that intercept: The field and constant names in this snippet are implementation-defined. The AMD manual de
+fines the VMCB intercept controls, not these exact C++ names. With the intercept disabled, CPUID can execute w
+ithout an exit caused specifically by CPUID. Other events may still cause exits. The tradeoff is that the hype
+rvisor cannot use a CPUID-exit handler to replace the returned values. The architectural difference is: Intel 
+VMX non-root operation: CPUID causes an unconditional VM exit. AMD SVM guest operation: CPUID interception is 
+controlled through the VMCB. Disabling CPUID interception does not make an AMD hypervisor undetectable. It onl
+y removes the exit caused by CPUID interception and removes the ability to filter CPUID through that path. Hyp
+er-V and Nested Virtualization VMAware's 2.7.0 release notes discuss a nested design using legitimate Hyper-V 
+as L1 and an optimized hypervisor as L0: In the proposed setup, Windows runs under legitimate Hyper-V. VMAware
+ recognizes Hyper-V as the host and applies the relaxed Intel threshold of 17.5. The lower-level hypervisor ha
+ndles the L2 CPUID exit locally instead of reflecting it to L1. This avoids an additional nested handling path
+. This is not a simple CPUID hook. A complete implementation requires correct nested virtualization behavior, 
+including the VMX state exposed to Hyper-V, VMCS handling, nested address translation, and virtualization of V
+MX instructions. MBEC may reduce other virtualization overhead, but it does not remove Intel's unconditional C
+PUID exit. The release-note description should be treated as a proposed configuration, not proof that every im
+plementation will avoid detection. The result depends on the processor, mitigations, nested VMX implementation
+, and total exit latency. Projects such as hyper-reV, Voyager, and Ophion may be useful references for related
+ architecture. They should not be described as complete drop-in implementations of the proposed setup without 
+source verification and testing. VMAware Detection Flow The current timer logic can be summarized as follows: 
+Determine whether the processor is Intel. Use the default threshold of 2.5. If util::hyper_x() reports Hyper-V
+ as the host, use 17.5 on Intel or 45.0 on non-Intel systems. Generate separate affinity masks for the trigger
+ and counter threads. Attempt to avoid SMT siblings and poor topology choices. Select a randomized batch size 
+between 30,000 and 70,000. Measure CPUID against SERIALIZE on supported Intel processors, or against eight LFE
+NCE instructions otherwise. Perform three trials. For each trial, sort the valid samples and average the middl
+e 50 percent. Keep the lowest CPUID and reference latencies independently. Divide the selected CPUID latency b
+y the selected reference latency. Flag the timer check if the ratio reaches the selected threshold. Also flag 
+selected latency values above 2000 or equal to one. The core decision logic is: Conclusion RDTSC-based checks 
+and cross-core timing checks are not the same problem. A single-core RDTSC measurement depends on a virtualiza
+ble architectural clock. A cross-core software counter observes progress made by another logical processor whi
+le the tested instruction executes. On Intel VMX, CPUID executed in VMX non-root operation always causes a VM 
+exit. On AMD SVM, CPUID interception can be disabled, although doing so removes the CPUID handler's ability to
+ filter results. VMAware combines a cross-core counter with randomized batch sizes, variable work between samp
+les, affinity selection, trimmed statistics, and checks for suspicious counter behavior. These mechanisms do n
+ot prove that evasion is impossible under every threat model, but they make ordinary TSC manipulation insuffic
+ient. The EAC-attributed example represents the simpler RDTSC class of timing checks. It is useful for compari
+ng the two approaches, but its exact details should be tied to a specific analyzed build before being presente
+d as current EAC behavior. References Intel Corporation, Intel 64 and IA-32 Architectures Software Developer's
+ Manual, Volume 3C. See the VMX sections covering instructions that cause VM exits unconditionally, VM-exit op
+eration, VM-entry operation, and TSC virtualization controls. Section numbers can change between revisions. AM
+D, AMD64 Architecture Programmer's Manual, Volume 2: System Programming, Publication 24593. See Chapter 15, Se
+cure Virtual Machine, including the VMCB intercept controls. VMAware, src/vmaware.hpp, Windows x86 VM::TIMER i
+mplementation. VMAware 2.7.0 release notes, nested Hyper-V timing discussion. EAC hv check/timing check routin
+es Related architecture references: hyper-reV, Voyager, and Ophion.

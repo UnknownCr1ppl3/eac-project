@@ -1,0 +1,5 @@
+﻿AUTHOR: xSquad | DATE: 16th September 2026, 12:09 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+If the OP/threadstarter digs deeper, especially focusing on detection vectors in ring 0, they will find more i
+nteresting things I think.

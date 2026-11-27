@@ -1,0 +1,35 @@
+
+
+Manufacturer        : Intel(R) Client Systems
+Model               : LAPKC71F
+SystemFamily        : KC
+TotalPhysicalMemory : 33846243328
+
+
+
+
+
+Manufacturer : Intel Corporation
+Product      : LAPKC71F
+Version      : M22222-402
+SerialNumber : M1KC13700E2C
+
+
+
+
+
+Manufacturer      : Intel Corp.
+SMBIOSBIOSVersion : KCTGL357.0051.2024.1218.1352
+ReleaseDate       : 18/12/2024 2:00:00 AM
+SerialNumber      : MRKC14202764
+
+
+
+
+
+UUID              : 0E2C7C80-2E84-11EC-8028-6543FF796000
+IdentifyingNumber : MRKC14202764
+
+
+
+

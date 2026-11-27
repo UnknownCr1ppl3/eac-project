@@ -1,0 +1,6 @@
+﻿AUTHOR: Shadows4s | DATE: 10th October 2026, 06:08 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+our friend got private docs from msdn which not allow to shere ! u know u need poc before posting or start doi
+ng smth like that ? im rlly intersting to see ur "hypercall" that "takes a snapshot of own runtime memory layo
+ut"

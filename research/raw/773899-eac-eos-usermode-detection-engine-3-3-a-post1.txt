@@ -1,0 +1,114 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 26th September 2026, 11:06 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/773899-eac-eos-usermode-detection-engine-3-3-a.html
+---
+EAC-EOS usermode detection engine (part 3/3) Source: full memory dump of a live Fortnite session (PID 18896, 1
+4,197 committed regions, ~5.8GB). Parts 1-2 covered the kernel VM and driver. All claims byte-verified unless 
+marked inferred. Stack components: Bootstrapper (FortniteClient-Win64-Shipping_EAC_EOS.exe, x64): downloads/va
+lidates modules, drops the driver through EOSBin Service (EasyAntiCheat_EOS.exe, x86/WOW64): driver management
+, TPM attestation, telemetry upload, global handle-table audit In-game module: the detection engine. Private a
+nonymous regions (0x258...), no PE, no PEB loader entry 1. Engine layout Each cell stages an encrypted operand
+ bundle into [r12+0x190..0x1A8] and dispatches `jmp [r12+0xD0] + rel32`. The dispatch base lives in a skipped 
+hole of the on-stack register-save frame; no global VM-state pointer exists. Handlers decrypt operands with pe
+r-site inline `movabs` keys (150 key applications extracted), execute opcode bodies of 700-3000 MBA-obfuscated
+ instructions, and exit `jmp rX` on values computed from live operand state. Static linearization stops within
+ ~15 nodes; seeded Unicorn emulation using operand state from ~1,228 live VM frames captured in the dump resol
+ved 78.7% of the cell graph. 2. Host interface Raw syscalls (211 sites). Thunk shape `vmexit -> syscall -> vme
+nter`; eax marshalled from [r12+0x140], staged by cells. No SSN exists as an immediate anywhere in 20MB of VM 
+code. Named via seeded emulation: ~90 additional sites carry arg-fingerprint classes (r10=-1 process-self, -2 
+thread-self, else handle); the rest are runtime-per-invocation. API trampolines (123 stubs). Each stub page ha
+sh-logs arg0 (rcx) into a private 8192-slot table then tail-jumps the real API. Coverage: ntdll, KERNELBASE, U
+SER32, WININET, RPCRT4, WS2_32, XInput. Call-provenance auditing on every API the game invokes. Fault-driven t
+raps (82 sites). int3 x46, int 0x29 x32, sysenter x3 are normal control flow; a VEH-style handler at 0x2580746
+53FF catches the fault and re-enters the VM with the fault context. Inline hooks (byte-verified). Four ntdll f
+unctions carry `jmp` directly onto VM cells: KiUserApcDispatcher, KiUserCallbackDispatcher, KiUserExceptionDis
+patcher, LdrInitializeThunk. APC injection, exception flow, callback dispatch, and thread init all transit the
+ VM. Plus XInput1_4.dll+0xFF4 on a stealth-mapped clone of the DLL carrying an extra `fothk` section; the reco
+rd store keeps a section table of the clone's expected layout. The hook substrate is itself integrity-checked.
+ 3. Detection content Name dictionaries. ~150,000 UTF-16 strings (17,413 unique) in 171 private regions: the p
+rocess/module match catalog. Contents: x64dbg, dnSpy, frida, Cheat Engine, Process Hacker, WinDbg, WinPmem, PC
+Hunter64, Squalr, HideToolz, RWDrv, WinDivert, Xenos, SMEP kits, LiveKD, CPU-Z; overlay/injector names; other 
+ACs' process names (BattlEye/Ricochet/VGK); AV enumeration list (Defender, CSFalconService, McAfee). Hash-veri
+fied API surface. 44 resolved hash->name bindings over uppercase UTF-16 (FNV-1a 32/64, CRC32, djb2, djb2-xor).
+ The checked vocabulary: Check engine. ~50 registered checks in a ring registry; stride-0xB0 detection records
+ written by 0x2580744D846; per-check intervals 15s to ~34min. Lifted body semantics (emulated): integrity-desc
+riptor rbtree walks, Fortnite .text hashing at fixed offsets (+0x8C4CA2, +0x915A3, +0x8C7086), QPC-timed scans
+ accumulating hashes into record cursor +0xC8, ZwCreateThreadEx worker spawn, anti-debug probing, and checks c
+alling Fortnite functions directly (exe+0xA393EB1, +0xA393C9A, +0x8D6069) to interrogate game/net state. Viola
+tion table. 0x2580764DA00: 15 reason strings indexed by code: "Forbidden module", "Corrupted memory", "Cannot 
+run under Virtual Machine", "Corrupted packet flow" (0x0B13, the 15s heartbeat poller mid-flight at capture), 
+etc. Backend sends a code; the client renders the string. This is what kick errors like "epicgames.processing"
+ resolve to. Integrity catalog (sealed). 1.35MB record store at 0x25809B9E000: key-indexed segments, 618 tag r
+ecords -> 169 objects, sorted index vector with 32-byte keyed MACs (SHA-NI SHA-256 block fn at 0x2580742C9E2).
+ Ingested via EOS_AntiCheatClient_AddExternalIntegrityCatalog. Zone A is ChaCha20-family ciphertext; (key,nonc
+e) are computed per-buffer by VM bytecode at call time and never persist; ~2x10^10 emulated key combos hit noi
+se floor. Server-pushed; coverage grows without client changes. Kick vocabulary proving its role: `executable_
+not_hashed`, `catalogue_corrupted`, `catalogue_not_found`, `forbidden_tool/module/driver/file`. External-reade
+r audit (service-side). The service enumerates every handle in the OS (SystemExtendedHandleInformation=0x40), 
+opens handle owners with PROCESS_DUP_HANDLE, duplicates foreign handles, NtQueryObject type/name checks, path-
+compares, flags owners. A cheat holding a handle to the game is found with its PID attached. There is no kerne
+l-side handle blocking in this build (part 2). Input injection. SendInput/mouse_event/keybd_event funnel throu
+gh one hooked IAT slot (0x7FFC56FEC9E8) into VM cell 0x2580758BABC. The call becomes a VM instruction and the 
+VM decides whether real NtUserSendInput executes. GetRawInputData/GetRawInputBuffer/GetAsyncKeyState hooked id
+entically. Ground truth: a live inventory of 1,065 VID + 914 PID device-instance paths with resolved HidD_*/Hi
+dP_*/SetupDi* pointers; model is hDevice-vs-inventory correlation (synthetic input lacks a backing HID report)
+. Verdict predicate is VM bytecode (inferred, not decoded). Kernel side watches mouclass code (part 2). No kmb
+ox/DMA/Interception/vmulti device-name strings; `vmulti` appears in the string census only. Self-hiding. Anony
+mous private regions, workers spawned via raw ZwCreateThreadEx inside the VM blob, dispatch invisible to ntdll
+ hooks, API calls self-logging, one METHOD_NEITHER runtime ioctl. Nothing on the DeviceIoControl surface. 4. B
+ackend and enforcement (EOSSDK) EOS_AntiCheatClient surface: Transport SSL-pinned to api.epicgames.dev + datar
+outer endpoints (`SSL public key does not match pinned public key` literal) UA `EasyAntiCheat-Client/1.0` per-
+product/per-build module delivery via modules-cdn.eac-prod.on.epicgames.com; the detection payload is served, 
+not shipped heartbeat keepalive (heartbeat-interval, code_challenge) reportsSent counter Cached Violation poll
+ing ApplyLocalTemporaryBan Telemetry taxonomy AntiCheat.Error.IntegrityViolation AntiCheat.Error.Theia (kernel
+ engine) AntiCheat.Error.Bugcheck / BugcheckDetailed AntiCheat.Error.GameTrust AntiCheat.Error.Launch AntiChea
+t.Error.ValidateError AntiCheat.Info.DriverInitResult AntiCheat.Info.SandboxInfo AntiCheat.Info.BootstrapperRe
+sult AntiCheat.GameplayData + LogPlayerTick / UseWeapon / TakeDamage / Spawn; the backend receives positional 
+replay for server-side statistics Service extras TPM attestation (Tbsi_*, EacQuoteKey/AttestationKey, Platform
+QuoteKeys); a VM without passthrough TPM fails attestation Wintrust/Crypt32 cert chain validation WER event-lo
+g XPath monitoring ErrRpt_* crash-state registry EOS_USE_ANTICHEATCLIENTNULL dummy client (server-detected, no
+t a bypass) EasyAntiCheatLauncherSemaphore single-instance 5. Raw detection strings (verbatim) Everything belo
+w is pasted as recovered. Region/offset noted where it proves ownership. 5a. Kick/error keys (launcher resourc
+e, eac_boot `0x22f07119000`; in-process copy at `0x258091e0000`): error_active_hide_pid error_already_running 
+error_another_launcher error_application error_arm64_not_supported_for_game error_bad_exe_format error_case_se
+nsitive_game_path error_catalogue_corrupted error_catalogue_not_found error_certificate_revoked error_certific
+ate_validation error_configuration error_connection error_connection_failed error_corrupted_memory error_corru
+pted_network error_create_process error_create_thread error_deleted_driver error_disallowed_cdn_path error_dis
+k_space error_disk_space_ex error_dns_connection_failed error_dns_resolve_failed error_driver_handle error_dri
+ver_verifier_enabled error_dtrace_enabled error_empty_executable_field error_failed_path_query error_failed_to
+_execute error_file_forbidden error_file_not_found error_file_version error_forbidden_driver error_forbidden_t
+ool error_game_binary_is_directory error_game_binary_is_dot_app error_game_binary_not_found error_game_binary_
+not_found_wine error_game_running error_game_security_violation error_generic_ex error_http_response error_inc
+ompatible_driver_version error_incompatible_service error_instance_count_limit error_invalid_eos_identifier er
+ror_invalid_executable_path error_invalid_settings_format error_kernel_debug error_kernel_dse error_kernel_mod
+ified error_missing_binary_path error_missing_directory_path error_missing_required_field error_missing_secure
+_core_feature error_missing_secure_core_feature_list error_module_forbidden error_module_initialize error_modu
+le_load error_module_loading error_module_not_found error_no_settings_file error_not_installed error_patched_b
+oot_loader error_process_crash error_service_ex error_service_update_timeout error_set_environment_variables e
+rror_system_configuration error_system_version error_tool_forbidden error_uncpath_forbidden error_unknown_game
+ error_unknown_process error_unrecognized_blacklisted_driver error_unsupported_arm64 error_unsupported_hvci er
+ror_unsupported_hyperv error_unsupported_machine_arch error_win10_required error_winupdate_required error_work
+ing_directory_not_found success_initialized success_waiting_for_game 5b. Forbidden-tool display names (eac_boo
+t `0x22f0712dxxx`, the strings the kick dialog prints): HideToolz RWDrv WinDivert VirtualBox Exploit VirtualHa
+rdwares Xenos Injector Windows Kernel Explorer Process Hacker WinPmem Global Hack WinDbg BattlEye Moonlight En
+gine Cheat Engine LiveKD CPU-Z PCHunter64 PowerTool X64 WinD64 MyhProt2 SMEP Bypass (C) SMEP Bypass (B) 5c. Ke
+rnel-state kick messages (eac_boot `0x22f0712xxxx`): Patched Windows boot loader detected Forbidden Windows ke
+rnel modification detected DotLocal DLL redirection detected. Easy Anti-Cheat cannot run under Windows Safe Mo
+de Easy Anti-Cheat cannot run if Driver Signature Enforcement has been disabled Patched Windows boot loader de
+tected. (Kernel Patch Protection disabled) Easy Anti-Cheat cannot run if Dynamic Tracing (DTrace) is enabled E
+asy Anti-Cheat cannot run if Kernel Debugging is enabled Cannot run under Virtual Machine. Easy Anti-Cheat can
+not run with Driver Verifier enabled. The driver {0} is loaded but its file is missing The driver {0} is loade
+d without valid signature Debugger has been detected. Please unload it and try again Forbidden tool Game Secur
+ity Violation {0} 5d. AV/security enumeration list (eac_boot). It fingerprints the defensive product set, not 
+just cheat tools: Windows Defender MsMpeng.exe McSvHost.exe CSFalconService.exe CrowdStrike McAfee 5e. EAC obj
+ects/cert chain: Global\EasyAntiCheat_EOSEventDriver Global\EasyAntiCheat_EOSEventGame Global\EasyAntiCheat_EO
+SEventModule Global\EasyAntiCheat_EOSBin EasyAntiCheat_EOS\EasyAntiCheat_EOS.sys Software\Wow6432Node\EasyAnti
+Cheat_EOS EasyAntiCheat\Certificates\ EasyAntiCheat\Localization\ config "EasyAntiCheat_EOS" start= demand Eas
+yAntiCheat_EOS_Setup.exe embedded cert chain: Epic Games / Cary NC / Online Services; Anti-Cheat Integrity Int
+ermediate CA1, CA10, CA11 5f. Per-category string census (fn_game): match counts over the dump. cheat_tool osi
+ris hxd frida substrate synapse xposed maplestory reclass krnl [removed] ceserver xenos windbg / windbgx ida /
+ idaq / idaw / ida64 [removed] hydrogen plitch artmoney doorstop hook64 cheatengine scylla detours procmon int
+erwebz wearedevs aimbot fluxus speedhack dnspy driver/device xfs vgc kdu vgk esea asio msio battleye gameguard
+ nprotect beservice physmem faceit cpuz 5eac lsass easyanticheat / easyanticheat_eos \\?\ device paths \\.\ de
+vice paths \device\ paths \dosdevices\ paths debug peb debugger sice ntice outputdebugstring isdebuggerpresent
+ debugbrea
+... [truncated, 15004 chars total]

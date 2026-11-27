@@ -1,0 +1,115 @@
+﻿AUTHOR: glizzybby123 | DATE: 8th October 2026, 07:28 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775804-eac-eos-architecture-teardown.html
+---
+EAC Internals: Full Architecture Teardown Been reversing EAC (EOS variant) on and off for a while now and figu
+red I'd dump everything I've found so far. Most of this came from static analysis in IDA + MITM captures of th
+e EOSSDK traffic. Covers the full stack -- kernel driver, injected payload, service binary, IPC protocol, auth
+ flow, wire format, and how Cerberus actually works on the backend. Hopefully useful for anyone else looking i
+nto EAC internals. How does EAC work? EAC (EOS variant) is a three-layer system. The bootstrapper launches the
+ service, the service loads the kernel driver, and the driver manually maps the payload into the game process.
+ Two independent data paths run over TLS to the EOS backend. Code: Game Launch -> .eac Launcher (bootstrapper)
+ -> EasyAntiCheat_EOS_Setup.exe (service) -> EasyAntiCheat_EOS.sys (44MB kernel driver, streamed from CDN) -> 
+eac_payload.dll ("b.dll", manually mapped into game process) -> TLS session to EOS backend |-- Path A: GCM Cha
+llenge-Response (key-possession proof) |-- Path B: Scan Results (integrity reporting) The bootstrapper sets th
+e env var EOS_LAUNCHED_BY_EPIC, which the SDK checks on init. Without it, the SDK enters a "null client" path 
+-- no anti-cheat module loads, no attestation, no Cerberus session. This is the root gate. The driver is strea
+med from CDN, not shipped with the game: Code: https://modules-cdn.eac-prod.on.epicgames.com/modules/{{product
+id}}/{{deploymentid}}/{{system}} Kernel Driver (EasyAntiCheat_EOS.sys) 44.6MB x64 native kernel driver. 9 sect
+ions -- .text is 2.4MB of real code, the unnamed 41MB section is VMProtect. Single import: FltRegisterFilter (
+FLTMGR.SYS), everything else resolved at runtime. No exports. PDB: Core.pdb, linker: LLVM LLD. Image base 0x14
+0000000, entry RVA 0x2594F8. DriverEntry immediately hits the VM dispatcher (8835 xrefs to the handler). All i
+nteresting logic is virtualized. Static size 23.3MB, runtime grows to ~38.4MB from VM unpacking (15MB delta). 
+.eac file decryption uses Windows CNG (BCrypt), not custom crypto: - BCryptGenerateSymmetricKey -- key setup -
+ BCryptDecrypt -- 2 call sites at 0x11FF2 and 0x12072 - BCryptVerifySignature -- signature validation The chai
+n cipher was also solved: Code: block[size-1] += 3 - 3*size; for (i = size-2; i > 0; --i) block[i] += -3*i - b
+lock[i+1]; block[0] -= block[1]; Module injection chain: Code: KeStackAttachProcess -> NtAllocateVirtualMemory
+ -> NtMapViewOfSection -> NtProtectVirtualMemory -> RtlCreateUserThread The payload (b.dll) is manually mapped
+ by the driver -- it never shows up as a "Load Image" event in ProcMon. What the driver collects: Thread stack
+ traces -- up to 32 frames per thread, 4KB stack capture each. Syscall hooks -- 14 hooked total. NtCreateThrea
+dEx, NtReadVirtualMemory, NtUserSendInput (blocked completely), + 11 others. Memory scanning -- 14 IEEE 754 fl
+oat constants for aimbot detection, suspicious import heuristic, page-by-page physical scanner that walks page
+ tables via CR3 (bypasses standard memory APIs). Integrity verification -- self-hash of driver code sections (
+SHA-1), ntoskrnl/securekernel/hvix64/hvax64 section hashes, PEB module walk for integrity baseline. Hardware f
+ingerprinting -- TPM 2.0 attestation (Tbsi_Context_Create, Tbsip_Submit_Command), Secure Boot status, disk ser
+ials, PCI device enumeration, MAC addresses. Certificate/driver blacklists -- 14 blacklisted certificates, 11 
+blacklisted driver names, 5 encrypted blacklist tables (different encryption per table, zeroed after use). Poo
+l tag randomization -- 46 legitimate tags, seeded from RDTSC. Obfuscation: XOR IAT encryption, jm-xorstr with 
+3 key pairs, API resolution via ROR8+XOR, FNV-1a hashing (seed=213573, multiplier=2438133), opaque predicates,
+ 41MB VMProtect section. Injected Payload (b.dll / eac_payload.dll) 4.3MB x64 DLL, image base 0x180000000. 339
+3 functions total, 264 named. 4 ordinal exports: 1 and 4 use rdtsc, 2 dispatches through NULL (crash), 3 is da
+ta. Anti-dump stub at entry: 33 C0 C3 (xor eax,eax; ret). Handles all client-side AC logic: heartbeat processi
+ng, challenge-response crypto, integrity scanning, result reporting. Internal init at RVA 0x1EF8C succeeds wit
+h a context buffer but doesn't populate the .data dispatch table on its own -- the function pointers come from
+ the real EAC service loader. Standalone emulation of b.dll is a dead end without those pointers. TLS stack: C
+ustom mbedTLS, 16-state handshake, 12 cipher suites, prefers DHE-RSA-AES-256-GCM-SHA384. HTTP tunneling suppor
+t in the record layer. GCM cipher pool: 8 contexts x 416 bytes each, mutex-based selection, round-robin. Fallb
+ack: hardcoded 32-byte key if KDF fails. Service Binary (EAC_UserMode.dll) This is actually EasyAntiCheat_EOS_
+Setup.exe (PDB confirms). Dual purpose: Windows service + setup utility. 1.0MB x86, no VMP -- fully reversible
+. What it does: 1. ServiceMain entry -> event orchestration loop 2. Deobfuscates the driver binary from shared
+ memory (custom byte-level transform, NOT AES, operates backward on shared_mem+28) 3. Writes driver to disk 4.
+ CreateServiceW + StartServiceW to load the driver What it does NOT do: No WriteProcessMemory, no VirtualAlloc
+, no DeviceIoControl, no AES tables. The .eac module loading and decryption is entirely the kernel driver's jo
+b. IPC Handshake Protocol Communication between the service and the game process uses shared memory and named 
+events -- not pipes, COM, or sockets. IPC objects: - Shared memory: Global\EasyAntiCheat_EOSBin (96MB section)
+ - 3 named events: EventModule, EventDriver, EventGame Shared memory header (28 bytes): Code: Offset Size Fiel
+d Value 0x00 4 magic 1 0x04 4 section_size 0x6000000 (96 MB) 0x08 4 buffer_capacity 0x80000 (512 KB) 0x0C 4 pr
+otocol_version 0x10005 (v1.5) 0x10 4 game_pid <runtime> 0x14 4 ack_status <runtime> 0x18 4 flags <runtime> 3-p
+hase handshake: Code: Service Game Process | | | Phase 1: Wait for EventModule | |<------------ EventModule --
+----------| (game signals "module loaded") | | | Phase 2: ProcessMessage + ACK | |------------- EventDriver --
+--------->| (service writes ack, signals driver) | | | Phase 3: Wait for EventGame | |<------------ EventGame 
+--------------| (game writes PID) | | | OpenProcess(PID) -> start scan | Key addresses in EAC_UserMode.dll: IP
+C_INIT=0x424030, IPC_LOOP=0x424190, PROCESS_MSG=0x424360, MAIN_IPC=0x425050. Game-Side Integration (EOSSDK) EA
+C does NOT use pipes or shared memory to talk to the game process. It uses the EOS SDK callback model -- every
+thing is in-process. Messages ride the game's Source engine netchannel via the "anticheat_client" channel: Cod
+e: Outbound: SDK generates AC message -> OnMessageToServer callback -> SerializeForNet -> NetchannelQueue -> N
+etchannelFlush -> wire Inbound: Netchannel delivers -> checks g_hAntiCheatClient handle -> EOS_AntiCheatClient
+_ReceiveMessageFromServer EOS_Platform_Tick is called every frame from sub_1403FD3E0 -- drives all EOS interna
+l processing including AC message pumping. The game has a single flag g_bEACActive at byte_1428093EB. Set once
+ during EAC_Init, never cleared, even during shutdown. Only 2 xrefs total (1 write, 1 read). 5 secondary sites
+ verify g_hAntiCheatClient != 0 before EOS API calls. Dev flag "-EOS_FORCE_ANTICHEATCLIENTNULL" exists as a st
+ring but has zero xrefs in the shipping build. Auth Flow (EOS Connect) State machine with 6 states, traced fro
+m r5apex_dx12.exe v3.0.4.57: Code: State 0: Idle State 1: Requesting Token -> HTTP POST to openid.lua State 2:
+ Token Received -> Parse JSON response State 3: Creating User -> EOS_Connect_Login (CredentialType=9, OpenID) 
+State 4: Authenticated -> Ready for AC session State 5: Error The openid.lua POST uses multipart/form-data wit
+h boundary "0xKhTmLbOuNdArY", fields: securityToken and prot. After login, EOS_AntiCheatClient_BeginSession is
+ called with Mode=ClientServer and the LocalUserId. This is where the GCM session key originates. Wire Protoco
+l -- 4-Layer Stack Everything goes through 4 nested layers: Code: Layer 4 (outermost): TLS Record -- Layer 3: 
+GCM Authentication Envelope -- Layer 2: Transport Header (24 bytes) -- Layer 1: Inner Message (application dat
+a) Transport header (24 bytes) contains msg_type, flags, session_id, secondary field, CRC32. Transport state m
+achine uses a ring buffer for chunked reassembly, retransmit logic, and a command type remap table mapping int
+ernal identifiers to wire format. GCM Challenge-Response (Path A) Path A is a key-possession proof. Server sen
+ds random challenge bytes, client encrypts them and sends them back. 1. Server sends challenge bytes 2. Client
+ receives via vtable slot 8 3. Challenge bytes pass through unchanged -- no transformation 4. AES-256-GCM encr
+ypt with session key 5. Append 22-byte trailer: [4B sequence number] [2B 0x0101 marker] [16B GCM MAC tag] 6. S
+end back to server Cipher pool: 8 GCM contexts x 416 bytes each. Mutex-based allocation, round-robin. If the K
+DF (behind VMP) fails, a hardcoded 32-byte fallback key is used. The key comes from the EOS SDK during BeginSe
+ssion -- the KDF itself is inside VMProtect but the boundaries are hookable. Zero crossover between Path A and
+ Path B -- they are completely independent data flows. Scan Result Reporting (Path B) Path B handles integrity
+ scan commands from the server and reports results. 1. Server sends scan commands 2. Client receives via vtabl
+e slot 6 3. Message parser dispatches to scan handler 4. VMP wall at scan command dispatch (actual scan logic 
+is virtualized) 5. Results written to ring buffer 6. Chunked output reassembled and sent Scan types include mo
+dule integrity checks, memory pattern scans, and system state verification. The result format uses the same 4-
+layer wire protocol. Cerberus -- Server-Side Validation This is the most important finding. Cerberus is server
+-side only. Game clients NEVER connect to it directly. The game server is the one talking to Cerberus, not you
+. Code: Client Game Server Cerberus Backend | | | | EAC module loaded | | | (attestation earned) | | | | | | <
+-- challenge ------------| | | ---- response ----------->| | | | ---- relay to ---------> | | | <--- validate 
+---------- | | | | | (kick if invalid) <-----| | Cerberus WebSocket endpoint: wss://api.epicgames.dev/cerberus
+-edge/v1/, subprotocol "cerberus-v001". Binary transport (not protobuf), sequential nonces, batch messages wit
+h ack IDs, heartbeat keepalive, Bearer token auth. When we tried connecting directly: Code: policy_missing_act
+ion: Client xyza7891WCjrwu4Qaae1FjlQG3WVUzzZ missing anticheat:sendTrustedGamePlayDataForAnyUser sendTrustedGa
+mePlayDataForAnyUser is a TrustedServer policy -- only official game servers hold it. A client without real EA
+C module attestation gets kicked in exactly 43.9 seconds. EOSSDK MITM Capture EOSSDK has no certificate pinnin
+g. Full protocol captured via MITM proxy. 6 requests total: 1. Bootstrapper telemetry -- POST to datarouter 2.
+ SDK platform config -- GET, returns the Cerberus edge WebSocket URL 3. client_credentials OAuth token -- POST
+, returns access token 4. Product config -- GET 5. GameStartup telemetry -- POST 6. external_auth grant -- POS
+T, exchanges Respawn JWT for EOS Connect user token Respawn auth JWT issuer: https://r5-crossplay.r5prod.stryd
+er.respawn.com EOS Connect response includes product_user_id, id_token, and feature list: ["AntiCheat", "Conne
+ct", "Ecom"]. Telemetry endpoints: api.epicgames.dev and datarouter.ol.epicgames.com. 22+ known event names. K
+ey Offsets (r5apex_dx12.exe v3.0.4.57) Code: EAC_Init 0x14031A730 RequestToken 0x14031AB30 TokenCallback 0x140
+31A910 LoginCallback 0x14031C420 CB_MessageToServer 0x14031AE00 RecvServerMsg 0x1403EE610 FrameTick (EOS_Platf
+orm_Tick) 0x1403FD3E0 g_bEACActive 0x1428093EB AuthState 0x142808ED4 g_hAntiCheatClient (5 xref sites) IPC (EA
+C_UserMode.dll): IPC_INIT 0x424030 IPC_LOOP 0x424190 PROCESS_MSG 0x424360 MAIN_IPC 0x425050 Payload (eac_paylo
+ad.dll / b.dll): Internal Init RVA 0x1EF8C Image Base 0x180000000 Anti-dump stub 33 C0 C3 Credits - wcscpy -- 
+deobfuscated EAC driver release + payload dumper - EMAC / crvvdev -- heartbeat protocol research - adrianyy --
+ driver internals - KEVLAR project (UC) -- usermode driver emulation framework - Opus 4.6 Wrote this text if y
+ou see some dumb [removed] thats prolly it

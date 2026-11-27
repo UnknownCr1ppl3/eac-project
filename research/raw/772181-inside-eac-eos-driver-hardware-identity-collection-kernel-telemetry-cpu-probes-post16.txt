@@ -1,0 +1,4 @@
+﻿AUTHOR: xSquad | DATE: 16th September 2026, 01:34 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Seems like they are doing the same for Rust (the game) and Fortnite related to their TPM.

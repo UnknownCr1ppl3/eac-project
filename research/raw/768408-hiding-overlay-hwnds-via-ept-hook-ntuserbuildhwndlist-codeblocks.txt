@@ -1,0 +1,190 @@
+﻿=== CODE ===
+// pseudo-code â€” illustrative only
+  void** shadow_table = get_w32k_shadow_ssdt();
+  ULONG idx = get_syscall_index("NtUserBuildHwndList");
+  original_fn = (NtUserBuildHwndList_t)shadow_table[idx];
+  shadow_table[idx] = &hooked_hwndlist;
+Â 
+  NTSTATUS hooked_hwndlist(..., HWND* prgHwnd, UINT* pcHwndNeeded) {
+      NTSTATUS st = original_fn(..., prgHwnd, pcHwndNeeded);
+      if (st == 0 && prgHwnd && pcHwndNeeded) {
+          UINT w = 0;
+          for (UINT i = 0; i < *pcHwndNeeded; i++)
+              if (prgHwnd[i] != g_target_hwnd)
+                  prgHwnd[w++] = prgHwnd[i];
+          *pcHwndNeeded = w;
+      }
+      return st;
+  }
+
+=== CODE ===
+// g_vmcall, g_buf_va, g_buf_pa must be initialized before calling
+  bool hwnd_hook_init(HWND target_hwnd, UINT64 sys_cr3,
+                    UINT64 my_ep_pa, UINT64 my_ep_va,
+                    UINT64 our_cr3, UINT64 pubg_cr3);
+  void hwnd_hook_shutdown();
+
+=== CODE ===
+// TRACESUP section in ntoskrnl.exe (Win10 19045, static analysis)
+  // Section RVA=0xA16000, CC cave at page-offset 0x800, length 256B
+  #define TRACESUP_RVA    0xA16000ULL
+  #define TRACESUP_CC_OFF 0x800U
+Â 
+  // Locate NtUserBuildHwndList at runtime
+  // Strategy: NtQSI(11) â†’ find win32kfull.sys runtime base â†’
+  //           parse disk PE (not memory â€” paged-out risk) â†’ export RVA â†’ fn_va
+  static UINT64 find_hwndlist_fn(...)
+  {
+      // NtQuerySystemInformation class 11 = SystemModuleInformation
+      // returns loaded module list with runtime ImageBase for each
+      _NtQSI qsi = GetProcAddress(ntdll, "NtQuerySystemInformation");
+      _ML* ml = alloc_and_query(qsi, 11);
+Â 
+      UINT64 w32kfull_kva = 0;
+      for (ULONG i = 0; i < ml->Count; i++) {
+          const char* nm = ml->M[i].Path + ml->M[i].OffName;
+          if (_stricmp(nm, "win32kfull.sys") == 0)
+              w32kfull_kva = (UINT64)ml->M[i].ImgBase;
+      }
+Â 
+      // Parse disk image for export table â€” memory read unreliable (paged out)
+      return parse_pe_export_disk("win32kfull.sys", w32kfull_kva,
+                                  "NtUserBuildHwndList");
+  }
+Â 
+  // Build shellcode in the two shadow pages
+  static bool build_sc(UINT64 fn_va, UINT64 entry_kva, UINT64 tramp_kva)
+  {
+      UINT32 fn_off   = (UINT32)(fn_va & 0xFFF);
+      UINT64 hwnd_val = (UINT64)g_target_hwnd;
+      UINT64 magic    = HVL_AUTH_MAGIC;
+Â 
+      // â”€â”€ fn_page shadow: 12-byte absolute JMP at fn_off â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+      // MOV RAX, entry_kva (10B) + JMP RAX (2B)
+      UINT8* stub = g_shadow_va + fn_off;
+      stub[0]=0x48; stub[1]=0xB8; memcpy(stub+2, &entry_kva, 8);
+      stub[10]=0xFF; stub[11]=0xE0;
+Â 
+      // â”€â”€ entry shellcode at sc_page+0x800 (89B) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+      UINT8* e = g_sc_va + TRACESUP_CC_OFF; int en = 0;
+Â 
+      e[en++]=0x41; e[en++]=0x50;                          // PUSH R8  (2B)
+      e[en++]=0x53;                                         // PUSH RBX (1B)
+      e[en++]=0x52;                                         // PUSH RDX (1B)
+      // After 3 pushes: orig_RA at [RSP+0x18]
+      //                 prgHwnd  at [RSP+0x50]  (was +0x38 before pushes)
+      //                 retLen   at [RSP+0x58]  (was +0x40)
+Â 
+      // MOV RCX, GS:[0x188]  â€” kthread (9B)
+      e[en++]=0x65; e[en++]=0x48; e[en++]=0x8B; e[en++]=0x0C; e[en++]=0x25;
+      e[en++]=0x88; e[en++]=0x01; e[en++]=0x00; e[en++]=0x00;
+Â 
+      // MOV RDX, [RSP+0x50]  â€” prgHwnd VA (5B)
+      e[en++]=0x48; e[en++]=0x8B; e[en++]=0x54; e[en++]=0x24; e[en++]=0x50;
+Â 
+      // MOV R8,  [RSP+0x58]  â€” pcHwndNeeded VA (5B)
+      e[en++]=0x4C; e[en++]=0x8B; e[en++]=0x44; e[en++]=0x24; e[en++]=0x58;
+Â 
+      // MOV R9,  hwnd_val    â€” target HWND (imm64, 10B)
+      e[en++]=0x49; e[en++]=0xB9; memcpy(e+en, &hwnd_val, 8); en+=8;
+Â 
+      // MOV R10, tramp_kva   â€” for HvLoader to find tramp (imm64, 10B)
+      e[en++]=0x4D; e[en++]=0xBA; memcpy(e+en, &tramp_kva, 8); en+=8;
+Â 
+      // VMCALL(53) â€” HVC_HWND_ENTRY
+      e
+... [truncated, 6791 chars total]
+
+=== CODE ===
+// Global slot table â€” cross-vCPU safe (one vCPU stores slot, different vCPU
+  // may execute the return tramp; per-vCPU tables cause slot miss â†’ BSOD)
+  #define HVC_HWND_NSLOTS 32
+  static HVL_HOOK_SLOT     g_hwnd_slots[HVC_HWND_NSLOTS]; // zero-init (BSS)
+  static volatile __int64  g_hwnd_lock = 0;
+Â 
+  case 53: { // HVC_HWND_ENTRY
+             // a1=kthread, a2=prgHwnd_va, a3=pcHwndNeeded_va, a4=hwnd_val
+             // R10=tramp_kva (passed by entry shellcode)
+      UINT64 tramp_kva = regs->r10;
+      UINT64 rsp       = hvl_vmread(VMCS_GUEST_RSP);
+      UINT64 rsp_pa    = hvl_va_to_pa(0, rsp);
+      UINT64 orig_ra   = *(UINT64*)(rsp_pa + 0x18); // before 3 pushes: call return addr
+      *(UINT64*)(rsp_pa + 0x18) = tramp_kva;         // redirect return
+Â 
+      hwnd_lock_acq();
+      HVL_HOOK_SLOT* s = find_or_alloc_slot(g_hwnd_slots, HVC_HWND_NSLOTS, a1);
+      s->kthread = a1; s->ret = orig_ra;
+      s->f1 = a2;  // prgHwnd_va
+      s->f2 = a3;  // pcHwndNeeded_va
+      s->f3 = a4;  // hwnd_val
+      hwnd_lock_rel();
+      regs->rax = 0; break;
+  }
+Â 
+  case 54: { // HVC_HWND_RETURN
+             // a1=kthread â€” look up slot, filter array in VMX root
+      UINT64 prgHwnd_va, pcHwnd_va, hwnd_val, orig_ra;
+      hwnd_lock_acq();
+      HVL_HOOK_SLOT* s = find_slot(g_hwnd_slots, HVC_HWND_NSLOTS, a1);
+      if (s) {
+          prgHwnd_va = s->f1; pcHwnd_va = s->f2;
+          hwnd_val   = s->f3; orig_ra   = s->ret;
+          clear_slot(s);
+      }
+      hwnd_lock_rel();
+Â 
+      // read NTSTATUS from tramp's PUSH RAX â€” [RSP+0x00]
+      UINT64 rsp_tramp_pa = hvl_va_to_pa(0, hvl_vmread(VMCS_GUEST_RSP));
+      UINT64 ntstatus     = *(UINT64*)(rsp_tramp_pa);
+Â 
+      if (ntstatus == 0 && prgHwnd_va && pcHwnd_va && hwnd_val) {
+          UINT64 phwnd_pa = hvl_va_to_pa(0, prgHwnd_va);
+          UINT64 pret_pa  = hvl_va_to_pa(0, pcHwnd_va);
+Â 
+          UINT32 n_hwnd = *(UINT32*)(pret_pa);  // pcHwndNeeded = HWND count (NOT bytes)
+          // NOTE: pcHwndNeeded holds HWND count directly, not byte count.
+          //       A common bug is dividing by 8 here â€” don't.
+Â 
+          if (n_hwnd <= 8192) {
+              UINT32 w = 0;
+              for (UINT32 i = 0; i < n_hwnd; i++) {
+                  UINT64 h = *(UINT64*)(phwnd_pa + i * 8);
+                  if (h != hwnd_val)
+                      *(UINT64*)(phwnd_pa + w++ * 8) = h;
+              }
+              *(UINT32*)(pret_pa) = w;  // write filtered count back
+          }
+      }
+Â 
+      regs->rax = ntstatus;
+      hvl_vmwrite(VMCS_GUEST_RSP, hvl_vmread(VMCS_GUEST_RSP) + 8); // pop PUSH RAX
+      hvl_vmwrite(VMCS_GUEST_RIP, orig_ra);
+      break;
+  }
+
+=== CODE ===
+_TEB* pTeb = NtCurrentTeb();
+Â 
+ULONG64 tagWnd = (ULONG_PTR)pTeb + 0x0800 + 0x0028; // user32.dll struct tagWND *__fastcall ValidateHwnd(HWND a1)
+ULONG64 pTagWnd = *reinterpret_cast<ULONG_PTR*>(tagWnd);
+
+=== CODE ===
+Echo("[+] *tagWnd: 0x%I64X", pTagWnd);
+Â 
+MEMORY_BASIC_INFORMATION mbi = { 0 };
+VirtualQuery((LPCVOID)pTagWnd, &mbi, sizeof(MEMORY_BASIC_INFORMATION));
+Â 
+SIZE_T size = mbi.RegionSize;
+Â 
+LPVOID lpAddress = VirtualAllocEx(GetCurrentProcess(), NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+Â 
+// The trick is to clone the original TEB that is not protected by the undocumented SEC_NO_CHANGE. The drawing is according to the kernel copy of the tagWnd struct.
+// The values must be written to the physical address of the protected VA, which bypasses VAD protection without the need to walk the VAD tree.
+Â 
+SecureZeroMemory(lpAddress, size);
+Â 
+ RtlCopyMemory(lpAddress, (void*)pTagWnd, size);
+Â 
+ *reinterpret_cast<ULONG64*>((ULONG_PTR)tagWnd + 0x0) = (ULONG64)lpAddress; // Pointer swap
+
+

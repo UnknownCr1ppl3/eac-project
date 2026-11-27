@@ -1,0 +1,6 @@
+﻿AUTHOR: lolz5465az | DATE: 22nd August 2026, 06:45 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/768408-hiding-overlay-hwnds-via-ept-hook-ntuserbuildhwndlist.html
+---
+future proof, present stupid literally all you need is HDCP (aswell as WDA_EXCLUDEFROMCAPTURE, multiple ways t
+o do it hidden.), which works on vgk fine. it probably works on faceit too EAC and BE dont screenshot (even th
+ough eac can, and be has packets for it)

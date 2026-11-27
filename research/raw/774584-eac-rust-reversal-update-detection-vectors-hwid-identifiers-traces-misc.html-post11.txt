@@ -1,0 +1,5 @@
+﻿AUTHOR: synqueue | DATE: 1st October 2026, 03:55 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774584-eac-rust-reversal-update-detection-vectors-hwid-identifiers-traces-misc.html
+TITLE: [Information] EAC Rust Reversal (Latest Update) | Detection Vectors, HWID Identifiers, Traces, Misc
+---
+offtopic but for anyone looking at this, you really should use a better model, opus 4.7 / 4.8 can be jailbroken quite easily with public jailbreaks and a lack of strong classifiers, with fable, astra and newest sol / opus being possible but significantly more annoying. glm 5.3 / qwen / kimi (after 3.1 update current inference speed is horrible) are much more suited for cyber tasks and should be used over openai / anthropic models

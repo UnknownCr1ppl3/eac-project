@@ -1,0 +1,25 @@
+
+
+Name          : Intel(R) UHD Graphics
+PNPDeviceID   : PCI\VEN_8086&DEV_9A60&SUBSYS_30188086&REV_01\3&11583659&0&10
+DriverVersion : 31.0.101.4575
+AdapterRAM    : 1073741824
+
+Name          : NVIDIA GeForce RTX 3070 Laptop GPU
+PNPDeviceID   : PCI\VEN_10DE&DEV_249D&SUBSYS_30188086&REV_A1\4&2FCD01F7&0&0008
+DriverVersion : 32.0.16.2124
+AdapterRAM    : 4293918720
+
+
+
+
+
+Name          : 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+ProcessorId   : BFEBFBFF000806D1
+NumberOfCores : 8
+
+
+
+OS: Microsoft Windows NT 10.0.26300.0
+Build: 26300.10075
+

@@ -1,0 +1,186 @@
+﻿AUTHOR: lauralex | DATE: 15th September 2026, 02:48 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Inside EAC/EOS driver: hardware identity, kernel telemetry, PCI/ACPI inspection and CPU probes (pt. 1) I've be
+en tracing this EOS kernel driver far enough to get past the usual DriverEntry/import-table view and into its 
+actual steady-state behavior. The primary image is: Most aggregate counts below come from C317: This revision 
+outgrew the forum's per-post limit, so four sections live in follow-up posts in this thread: Platform and proc
+essor probes Â· Acquisition sites and the current picture Changelog Revision 2, 22 September 2026. Several of 
+the open questions from the first version have been followed further. Section numbers below refer to this revi
+sion. New sections Expanded Corrected Unchanged Revision 1, 15 September 2026. Original post. 1. Scope The dri
+ver executes inside KEVLAR's modeled Windows environment. Original EOS instructions execute as guest code. Cal
+ls into Windows can receive typed model responses, captured machine data or copied Windows behavior where enou
+gh state exists to execute it meaningfully. The input isn't one complete snapshot from one Windows boot. It co
+mbines authorized captures, an older kernel dump and modeled process state. Earlier focused investigations kee
+p their original run labels rather than being silently promoted to C317. C317 also contains admitted accelerat
+ion and semantic replay. A replayed semantic operation isn't treated as another independent execution of the i
+nstruction that originally generated it. Three kinds of evidence appear below and shouldn't be collapsed into 
+one: 2. Lifecycle DriverEntry returns successfully at event 18398543, although EOS workers continue initializa
+tion afterward. The primary run therefore includes 30 virtual minutes of steady observation. DriverUnload cons
+umes another 42.3739071 virtual seconds while remaining worker activity finishes. Initialization has a time-de
+pendent branch An older execution of this exact root image, P185, exposed a timing-sensitive protected branch.
+ P185 finishes FltStartFiltering and IoCreateSymbolicLink at events 18394308 and 18394311, after 94.4187147 vi
+rtual seconds of setup, then enters rollback. A fixed-frame experiment held the remaining inputs constant and 
+varied elapsed SystemTime: The actual tail is indirect: The threshold comes from following the computed contin
+uation while changing one retained input. The original code doesn't contain a literal `cmp time, 61`. Followin
+g the timing value into the continuation Later original-code replay identifies the two inputs consumed by this
+ decision. RVA 0xAF3D3C reads SystemTime, while 0xAF4496 reads the saved initialization timestamp from the ret
+ained frame. The protected arithmetic reconstructs their difference and multiplies it by 100, converting the 1
+00 ns units into nanoseconds. The adjacent boundary inputs produce 60,999,999,900 and 61,000,000,000 at 0xAF45
+83. Moving both timestamps by plus or minus one day leaves the boundary unchanged, and changing InterruptTime 
+independently does not alter the result in the controlled cases. A later arithmetic proof narrows this further
+. The original block at 0xAF4640-0xAF46C8 implements a signed comparison against 61,000,000,000 ns. The consta
+nt is split across the protected limb arithmetic rather than appearing as one immediate: `0x0FFFFF1C` is -228 
+in the 28-bit middle limb, `0x0C1DDE00` contributes 203,283,968 in the low limb, and -228 x 2^28 + 203,283,968
+ = -61,000,000,000. The recovered predicate is equivalent to: The original 39-instruction block was exercised 
+across 115 controlled cases, including threshold-adjacent inputs, negative values, carries and signed extrema.
+ A separate SMT check found no counterexample for the lifted 64-bit comparison. Where the saved timestamp come
+s from, and what the branch actually does This one is now closed for the identified mechanism, so here is the 
+rest of it. The saved timestamp has a located producer. An original startup prefix reads the same shared Syste
+mTime address and stores it at a frame slot that the later code reaches as context `+308h`: Twelve bounded sta
+rtup controls vary clocks, initial registers, vector values and stack position, and each reaches that store. T
+he same timing block also clears a device flag before the comparison. `AF3C67` reads the device Flags dword an
+d `AF3CA7` writes back `flags & 0xFFFFFF7F`, clearing bit `0x80`. In the documented Windows device-object cont
+ract that bit is `DO_DEVICE_INITIALIZING`, which a driver clears once its device is ready. The selector proof 
+now covers every pair of 64-bit clock values and every 32-bit device-flags value, with the remaining retained 
+frame inputs fixed. Ten negated obligations return UNSAT. Twelve original-code controls match 20,016 instructi
+on-entry checkpoints, 320,256 general-register values and 1,104 consumed CF/ZF values, stopping at the final i
+ndirect jump with every memory read defined. The failure side has a concrete outcome. P185 unregisters its fil
+ter at 18394312 and DriverEntry returns 0xC000026C at 19738271. The local Windows SDK names that status: The s
+elected result records contain a generic initialization failure. They do not contain a hypervisor-specific cla
+ssification. One more control keeps this from being over-generalized. The same comparator is shared code. C399
+ hits it early in initialization, produces predicate one at 33714, selects 0x382EEC at 34606 and executes it a
+t 34607. Replaying 823 captured instruction-entry checkpoints and 13,168 register values from that frame shows
+ the comparator computing the same predicate for every declared 64-bit operand, while the target stays `0x382E
+EC` on both sides of the threshold. Both equivalence checks are UNSAT. So this is an initialization time budge
+t in the P185 frame, with both destinations executed and an observed failure status. It still does not identif
+y a hypervisor verdict, debugger verdict or reporting action attached to that budget, and it does not extend t
+o every hit of the shared comparator. 3. Worker tree and recurring work C317 instantiates 17 EOS-created syste
+m threads. Every one enters the common protected worker entry at: RVA 0x1CBE5B and eventually reaches PsTermin
+ateSystemThread(0). The last column is a code pointer stored at private-context offset `+0x10`. It is not a re
+covered task name, and a shared entry address doesn't make two workers the same task. Worker 404 handles all 2
+1 TPM submissions in C317, all four captured storage responses, firmware-variable work, WMI and PCI activity. 
+Worker 484 obtains and later frees the network interface table. The five workers sharing context pointer 0x225
+69B show process attachment, multi-object waits and event-based synchronization. A later capture, C460, record
+s EOS storing exactly `eos.sys+0x22569B` into a worker context at `+0x10h` while setting up an ETW real-time c
+onsumer, then creating a thread at `0x1CBE5B` with that context. C317 has five trace sessions, five consumers,
+ and five workers carrying this context pointer. The correspondence is consistent; the C317 bodies themselves 
+were not instruction-traced. TID 2064 begins at observation offset 1791.7957331 seconds, only a few seconds be
+fore the thirty-minute deadline. Approximately one-second module refresh A focused run contains: After the fir
+st allocation, each freed pointer is the previous module snapshot. EOS handles STATUS_INFO_LENGTH_MISMATCH, re
+sizes, retries, publishes the new snapshot and retires the old one. 4. Hardware, boot policy and machine ident
+ity Boot security policy and OS state EOS queries more than identity. It also asks Windows about the trust and
+ virtualization context of the current boot. C317 contains: The delivered state includes: The boot-environment
+ query also returns a captured boot GUID. I've omitted the host-specific value here. The licensing value is: T
+his is Windows signing policy, not an EOS account-license check. Relevant original EOS call sites: The zero vi
+rtualization-related fields are KEVLAR's modeled results. They don't establish that EOS failed to detect a hyp
+ervisor on the physical host. Registry identity inventory The registry catalog contains: Names: MachineGuid an
+d ComputerHardwareId These two have direct named-request evidence. Acquisition bridge: The trace resolves the 
+call to NtQueryValueKey and binds the requested value name. EOS explicitly selects and receives both values. W
+here those delivered buffers actually go A later pass followed the response allocations to their release inste
+ad of stopping at delivery. Six of them now have a bounded delivery-to-release record: both registry identifie
+rs, registry SMBIOS, Boot0000, the monitor WMI response and the TPM ReadPublic response. The value data in the
+ two registry results follows the 12-byte `KEY_VALUE_PARTIAL_INFORMATION` header. Some outputs are stack desti
+nations instead: `BootCurrent` writes two bytes and `OfflineUniqueIDRandomSeed` writes 32 bytes straight onto 
+the caller's stack. That rules out treating those response addresses as persistent containers past the free. A
+ copy, hash or encoded record could have been produced before release, and that reader is the next target for 
+each of them. The destination index preserves 183 retained completions and 236 reported output destinations ac
+ross the registry, TPM, storage and firmware/WMI groups. SMBIOS EOS obtains SMBIOS through two separate paths.
+ Firmware source: The acquired tables contain system, board, chassis, BIOS, memory and processor identity fiel
+ds. The registry SMBIOS source contains an all-zero system UUID, while the separately captured firmware-table 
+source contains a nonzero UUID. They remain separate evidence sources. UEFI variables EOS requests: Boot0000 c
+ontains: and a GPT partition GUID at load-option offset +0x48. OfflineUniqueIDRandomSeed is selected under: AT
+A disk identity EOS sends ATA IDENTIFY DEVICE, command 0xEC, using: SMART path: Direct path: IDENTIFY DEVICE f
+ields: With the SMART response header: EOS receives ATA data containing the drive serial, firmware revision an
+d model. A second serial source: cached storage state The pass-through response isn't the only place the disk 
+serial comes from. EOS also walks captured kernel memory to a cached storage descriptor and reads the serial c
+haracters out of it directly. In C317 it follows the device object at `FFFF918F9F3D10A0` through a pointer at 
+`+40h`, then another pointer at `FFFF918F9F3D13F8`, to a record at `FFFF918F9BCF9390`. The two fields it reads
+ there match the documented `STORAGE_DEVICE_DESCRIPTOR` layout: The offset points at twelve spaces followed by
+ the eight serial characters and a NUL. Events 19731646-19731654 record EOS reading those nine bytes one at a 
+time. The direct ATA response is released at 19731623 and unmapped at 19731624, so the pass-through buffer is 
+already gone when the cached record is read. Two successful multibyte-to-Unicode conversions occur around this
+ interval, at 19731621 and 19731664, and a case-insensitive Unicode comparison at 19731666 returns equal at 19
+731667. A consistency check between the pass-through data and cached storage state is the obvious reading, and
+ it's the reason I want this one resolved. The comparison's operand contents aren't retained in that older tra
+ce, so equality alone doesn't establish which two strings were compared. Monitor identity EOS queries WmiMonit
+orID: The two returned WNODE records contain manufacturer, product, serial, display-name and production fields
+. TPM public material C317 contains 21 TPM submissions. The target is Tbsip_Submit_Command. The returned packe
+ts expose two distinct RSA public areas and their TPM Names. Area A has restricted-decryption attributes, area
+ B restricted-signing attributes, and both Names verify as SHA-256 over the returned public bytes. The wrapper
+ tests the TBS transport status in EAX. The TPM response code is a separate field inside the response buffer, 
+so a successful transport doesn't mean the TPM command succeeded or that an attestation decision passed. Netwo
+rk interfaces GetIfTable2: Important MIB_IF_ROW2 offsets: The returned table carries both current and permanen
+t MAC addresses. Which interface fields EOS actually reads Delivery of the table isn't the same as consumption
+ of its MAC fields, so this one got followed instruction by instruction. C425's actual `GetIfTable2` events 61
+418-61422 on worker 484 lead into a retained 32,768-entry instruction window, and a declared continuation walk
+s the whole table. The GUID does have a consumer. At sequence 64779 RDX points at row zero's `InterfaceGuid`, 
+at row offset `Ch`; two read witnesses supply all sixteen bytes; EOS copies the vector to a local stack slot. 
+The GUID then reaches arithmetic directly. The first invocation splits it into two qwords and combines them wi
+th local accumulator fields: In the captured state the multiplier and previous accumulators are zero, so those
+ two stores just retain the GUID halves. Six controls then run the collector to its native return at 785,379 i
+nstructions: baseline, both MAC substitutions swapped in each direction, single GUID bit changes in rows 1 and
+ 14, and the complement of all fifteen read GUIDs. All six agree on path, 18 scalar registers, 16 YMM register
+s, 1,432 defined caller-stack bytes and 18,763 non-stack stores. So in this interval the transient GUID arithm
+etic leaves no surviving difference in the compared return state, and neither MAC field is read at all. The ta
+ble is released through `FreeMibTable`; C434 records the actual call and the 32 KiB release at events 108847-1
+08850. ExUuidCreate and the MAC-related node C317 events 19679279-19679280 record a successful ExUuidCreate ca
+ll on worker 356. The returned 16-byte value is a version-1 UUID, so its last six bytes contain a node. The no
+de correlates with the current MAC of one captured adapter and associated filter rows; that adapter's permanen
+t MAC differs. This UUID is separate from the SMBIOS UUID and NVIDIA UUID. UUID node stability across later pr
+ofiles Later retained profiles separate the UUID's node from its clock sequence. C317, C386 and a retained C38
+8 profile snapshot use the same six-byte node while the fourteen-bit clock sequence changes. A changed sequent
+ial-UUID seed hash therefore does not, by itself, mean the MAC-related node changed. Version-3 hardware profil
+es now retain the complete nine-byte seed. Qualification covers exact replay bytes, both return statuses, lega
+cy behavior and malformed-input rejection across 69 validated run bundles. What the generated UUID is used for
+ This is the part I couldn't answer in the first post. The UUID is an ETW session identifier. EOS places the s
+ixteen bytes directly into `WNODE_HEADER.Guid`, at request offset `18h`. In C425 the request is 252 bytes star
+ting at `FFFFB00044DCC010`, so the UUID sits at `FFFFB00044DCC028`. The logger name in that request is a separ
+ate value and is not a formatted copy of the generated UUID. Function 2 is the stop request; the native target
+ is `EtwpStopTrace`. Function 3, which the host capture helper uses to ask whether a logger exists, reaches `E
+twpQueryTrace`. Getting those two backwards would change the reading of this sequence entirely. Six controls s
+eparate the UUID fields from the creation status. Each substitutes one input and follows the original caller t
+o the start request: No original read or write intersects the sixteen UUID bytes in these caller intervals. Af
+ter the declared stop response all six cases execute the same 632 reads and 554 stores, values included. EOS p
+asses the whole UUID through the request instead of extracting its node. The failure route erases it. On a nam
+e collision or access-denied START, EOS clears four temporary allocations and releases two process references;
+ two vector stores overlap the UUID at `DCC028h` and `DCC030h` before the containing request is freed. This im
+proves the input model and answers the local consumer question. It doesn't add evidence that EOS extracts the 
+node separately or places it in a final HWID. GPU-containing object Focused run C205: The copied 8 KB object c
+ontains an NVIDIA UUID at: In the first version of this post that was where the trail ended. It doesn't end th
+ere any more. From the GPU object to an encrypted record on a protected list This is the longest new chain in 
+the report, so here it is in order. Every stage is either an actual captured event or an original-code continu
+ation from retained state, and I've labeled which. 1. EOS fetches a 16-byte reference value first. C460 events
+ 19904085-19904088 are an actual `MmCopyMemory` of 16 bytes from `FFFF918FA4CE2DB5` into the stack slot `FFFFB
+00000ABB750`. Events 19904093-19904097 then copy the 8,192-byte object from `FFFF918FA4AA3000` to `FFFFB0005CE
+69010`. Both are observed; the payload SHA-256 is authenticated. 2. It scans the copy for that value. Original
+ instruction `EC8568` reads bytes at offsets 0 through 6 of the copy, `D0 4E D3 A6 00 F8 FF`, with 10,362 orig
+inal instructions between byte loads. A retained continuation runs the scan out: 3,284 nonmatching byte positi
+ons, then a different route at offset `CD4h`. The match condition is a marker byte `01h` at `CD4h` followed by
+ the 16-byte reference at `CD5h`. Two control sets pin that down: So the field location at `+0xCD5` isn't assu
+med from a hexdump. EOS discovers it by searching the copied object for a value it already holds. 3. It erases
+ and frees the copy. A declared continuation zeroes all 8,192 payload bytes and transfers to `ExFreePoolWithTa
+g`; the actual free is C460 event 19980930, tag `ClfC`. The final memory check confirms every payload byte is 
+zero. The stack reference is a separate location, which is why the value survives. 4. The reference is encoded
+ into a private record. The next continuation reads all sixteen reference bytes at RVA `2325F46` and writes an
+ encoded sequence at `2325FAA` into a `CM13` record at `FFFFB00055B83010`, offset `26h`. Executing the origina
+l block for all 65,536 input-byte/mask-byte pairs agrees with `output = input XOR mask`. The mask-state genera
+tor is still unreconstructed, so this is the local operation only. The `+20h` update is worth a note. The prot
+ected arithmetic looks at first like `old_value + 1` assembled from 15-bit limbs, but the complete stored expr
+ession reduces to `old_value XOR 1Ah`. A bit-vector solver finds no 32-bit input where the lifted expression d
+iffers, and a separate execution of the original machine code agrees for 4,191 values including limb boundarie
+s and wraparound. `1Ah` is 26, which is the number of bytes just written: two initial bytes, sixteen encoded U
+UID bytes and eight following bytes. That's a record-accounting lead, not a decoded length field. 5. The recor
+d is copied into a wrapper allocation. C484 reaches `1416EE3` on worker 404 with the same record address, chan
+ges `+1Ch`, allocates `70h` bytes with tag `61434D43h` (`CMCa`) at events 19854096-19854099, and copies all 64
+ bytes into it. The local replay matches all 16,384 captured scalar checkpoints. 6. The copy is encrypted in p
+lace, and it's XXTEA. All 144 successive dword updates match corrected Block TEA over sixteen words and nine r
+ounds. The four key words were stored into the wrapper header during the captured prefix, so they're per-recor
+d values observed in this run: Changing one key bit, or reversing the input word byte order, changes the outpu
+t. The identification holds for this captured record; it says nothing about how the key is generated. 7. The w
+rapper is appended to a protected list. The continuation reaches `ExAcquireFastMutex` with the mutex at `image
++30A830h` and the wrapper still in RSI; C484 events 19865007-19865009 confirm the target, arguments and succes
+sful acquisition. The next instructions read the list head at `image+30A900h`. C500 captures the actual append
+. At event 19872239, `EOS+232C4F5` writes the wrapper `FFFFB0005CE6C010` into the previously null next-pointer
+ slot at `FFFFB00055B82010`. An endpoint check ties the two halves together: the first 64 p
+... [truncated, 92044 chars total]

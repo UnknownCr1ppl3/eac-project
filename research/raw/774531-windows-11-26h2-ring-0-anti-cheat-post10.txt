@@ -1,0 +1,5 @@
+﻿AUTHOR: Spontaneous | DATE: 30th September 2026, 07:20 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774531-windows-11-26h2-ring-0-anti-cheat.html
+---
+You do realize that 26H2 was an enablement package built on the 26100 subsystem, right? The kernel didnt chang
+e with 26H2. The kernel changed with the normal monthly updates, and to be honest, nothing really changed.

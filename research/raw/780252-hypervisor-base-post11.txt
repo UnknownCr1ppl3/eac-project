@@ -1,0 +1,12 @@
+﻿AUTHOR: ecco271k | DATE: 8th November 2026, 04:12 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/780252-hypervisor-base.html
+---
+what are YOU talking about? if you've actually ever used these newer models like astra, sol and so on you'll q
+uickly realize they write terrible code if not guided properly (e.g, a code ruleset or conventions to follow).
+ a big sign is one or two letter variables, bad spacing and just clumpy code. its literally a known side effec
+t of the newer frontier openai models in languages like c, c++, rust and so on, im not just speaking from pers
+onal experience here smh you have clearly never used these models. and "unguided agents would have cleaned it 
+up" - no they literally wouldn't, almost no current models (or harnesses) out the box perform an automatic cod
+e review after completing a task lmao wtf are you on and just to be clear im not shitting on the project, i th
+ink its decent for what it is, my only comment was code quality (which shouldn't even bother you as you didn't
+ hand write any of it), not product quality. why are u so offended?

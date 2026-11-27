@@ -1,0 +1,11 @@
+﻿AUTHOR: Aquatius | DATE: Yesterday, 01:18 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/782008-undetected-intel-hypervisors.html
+---
+Although SVM is generally easier to work with, VT-x is not impossible. Both are observable when the implementa
+tion exposes inconsistent state. Intel is simply more particular and leaves more guestvi state that must agree
+. Hiding CPUID bits or shadowing a handful of MSRs will not produce a convincing implementation to practically
+ any anticheat. Someone above mentioned launching from UEFI. That removes launch artifacts, but it does not ma
+ke the hypervisor invisible. Your VM semantics, CR/MSR behavior, AP startup, EPT invalidation, timing, interru
+pt handling, and teardown paths all need to be correct and internally consistent otherwise you are just going 
+to continue getting rinsed and pulling your hair out. Hope this helps. Also keep your timings under 300, other
+wise you will most likely have a relatively bad time.

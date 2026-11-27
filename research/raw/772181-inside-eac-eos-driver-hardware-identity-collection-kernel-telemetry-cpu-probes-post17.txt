@@ -1,0 +1,6 @@
+﻿AUTHOR: lauralex | DATE: 16th September 2026, 10:26 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Yep. Also, next writeup update will be focused on the unreached code paths. Right now I'm measuring some stati
+stics about the execution coverage and doing some input fuzzing to let the emulator reach undiscovered branche
+s.

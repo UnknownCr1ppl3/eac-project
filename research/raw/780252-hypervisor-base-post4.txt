@@ -1,0 +1,4 @@
+﻿AUTHOR: FUSEdev | DATE: 7th November 2026, 01:02 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/780252-hypervisor-base.html
+---
+thank you for sharing, but tbh for vt-x hypervisors i would still prefer jonomangos hv instead of this one

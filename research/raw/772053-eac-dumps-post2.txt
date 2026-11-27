@@ -1,0 +1,4 @@
+﻿AUTHOR: crillmail | DATE: 14th September 2026, 07:50 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772053-eac-dumps.html
+---
+Open up task manager, then click live kernel dump while eac is running.

@@ -1,0 +1,4 @@
+﻿AUTHOR: znob | DATE: 9th October 2026, 01:44 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+The VGK timing check is [removed].

@@ -1,0 +1,6 @@
+﻿AUTHOR: synqueue | DATE: 9th October 2026, 06:02 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+there is 0 way to bypass the current vmaware timing check on intel without using 2 hypoervisors at once, this 
+is just the reality of intel hardware, also not to say vmaware is bad, but it is really just the tip of the ic
+eberg when it coimes to hv detection due to its privilege level

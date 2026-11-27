@@ -1,0 +1,5 @@
+﻿AUTHOR: NotATrap | DATE: 16th November 2026, 03:43 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
+---
+nice, wondering if you got the VM checks too?, obviously they send rdtsc like they all do and calculate it on 
+their servers.

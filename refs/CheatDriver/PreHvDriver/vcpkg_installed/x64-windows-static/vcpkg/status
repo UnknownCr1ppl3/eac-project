@@ -1,0 +1,23 @@
+Package: vcpkg-cmake-config
+Version: 2026-07-21
+Architecture: x64-windows
+Multi-Arch: same
+Abi: 9f5827fec9b25e5f14448ceb20b47dfee2e84661759b0093c7cf689f992a2b2b
+Status: install ok installed
+
+Package: vcpkg-cmake
+Version: 2026-11-09
+Architecture: x64-windows
+Multi-Arch: same
+Abi: e29fc0472a64f683c0c1044dd907db5e28a41b05abfac58020389623a9dce7f7
+Status: install ok installed
+
+Package: zydis
+Version: 3.2.1
+Depends: vcpkg-cmake:x64-windows, vcpkg-cmake-config:x64-windows
+Architecture: x64-windows-static
+Multi-Arch: same
+Abi: 61c146e54a0bdd7a52d8d132ffd041534f27eea0805f846d4da6c4f2ec4cb6ff
+Description: Fast and lightweight x86/x86-64 disassembler library.
+Status: install ok installed
+

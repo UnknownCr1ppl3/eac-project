@@ -1,0 +1,4 @@
+﻿AUTHOR: xSquad | DATE: 14th September 2026, 02:44 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771855-pulzar-hypervisor-type-1-hypervisor-base.html
+---
+Cargo is the build system and package manager for Rust. It's not slop. Without it, it won't even compile.

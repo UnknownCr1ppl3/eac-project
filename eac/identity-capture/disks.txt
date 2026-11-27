@@ -1,0 +1,23 @@
+
+
+FriendlyName    : KINGSTON SKC2500M81000G
+SerialNumber    : 0026_B768_52E9_0B75.
+MediaType       : SSD
+BusType         : NVMe
+FirmwareVersion : S7780101
+Size            : 1000204886016
+
+
+
+
+
+Number         : 0
+FriendlyName   : KINGSTON SKC2500M81000G
+SerialNumber   : 0026_B768_52E9_0B75.
+Guid           : {cabd340f-e1e1-465a-8d89-1b09ac577d13}
+PartitionStyle : GPT
+Size           : 1000204886016
+
+
+
+

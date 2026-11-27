@@ -1,0 +1,5 @@
+﻿AUTHOR: schmexybeast | DATE: 16th November 2026, 08:29 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
+---
+im looking for ways to NOT load eac or patch its functions on runtime to allow usermode reads/writes from exte
+rnals.

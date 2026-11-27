@@ -1,0 +1,11 @@
+﻿AUTHOR: ironemir1966 | DATE: 9th October 2026, 05:38 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+The idea here is that weâ€™re not directly patching the HVAX/HVIX binaries in memory. Instead, your EFI applic
+ation creates a copy of the original page, applies the modifications to that copy, and waits until everything 
+is ready before switching the host page tables to point to it. This leaves the original page untouched, so its
+ contents still match whatâ€™s on disk, while execution uses the modified version that sits on host PT's. Sinc
+e the modified page lives separately in host-managed memory, the guest canâ€™t just walk that CR3 and inspect 
+that copy directly. The main point is that the original image stays intact while the modified page is used at 
+runtime. See some people struggling with this detection vector; it's not rocket science, and not too advanced.
+

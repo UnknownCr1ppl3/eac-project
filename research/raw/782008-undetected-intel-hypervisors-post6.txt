@@ -1,0 +1,6 @@
+﻿AUTHOR: icebp | DATE: Today, 10:58 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/782008-undetected-intel-hypervisors.html
+---
+Driveby: Why do you ever have to invalidate your EPT? Why not identity map, lift yourself into highmem and run
+ 64bit only? Then truncate your e820 or whatever? Or does this run into some dumb scheme where the dimms adver
+tise the size, so you canâ€™t really lie?

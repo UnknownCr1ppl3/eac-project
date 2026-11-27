@@ -1,0 +1,14 @@
+﻿AUTHOR: zamango89 | DATE: 11th September 2026, 03:17 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771520-hypervisor-based-cheat-stalling-neccesary-threads.html
+---
+So I've got this hypervisor based cheat I've been working on [AMD]. It is able to successfully read the game (
+Rust). I can get the games view matrix, player positions, etc. The typical things a cheat gathers. There are a
+ couple problems though. I'm starting to think my design ideal of having it be a simple sequential memory read
+er was a bad idea. The problem is that when I intercept vmexit for a read, it causes lag. (Obvious in hindsigh
+t, you're entering a different context that stalls a entire thread). I was thinking "Why not just isolate the 
+vmexit thread so vmexits don't run on threads necessary for game/graphics/system processing?". But I don't kno
+w how to do that. Its either I virtualize a singular core (How would you isolate a process like rust). Or mess
+ with the scheduler, which obviously causes concerns for detection by EAC. Is it time for a more conventional 
+approach? Simply masking what EAC can see (would need to RE eac). Then doing something that is on the guest sc
+hedulers time? This is my first experience working with code like this. Excuse my vocabulary if I got somethin
+g wrong.

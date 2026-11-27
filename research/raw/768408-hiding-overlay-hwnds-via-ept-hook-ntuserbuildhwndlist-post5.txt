@@ -1,0 +1,7 @@
+﻿AUTHOR: Shadows4s | DATE: 22nd August 2026, 05:57 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/768408-hiding-overlay-hwnds-via-ept-hook-ntuserbuildhwndlist.html
+---
+i mean big respect for ur claude tokens but why we just thinking to hide overlay and not thinking how to becom
+e legit ? maybe u can check how ac dtc if the overlay an for cheat or no and onething more why u hook and do a
+ll of that when u have tagwnd struct ? u didnt do enough researchs before back to claude /// note u can do jus
+t 1 write which hide ur hwnd from enum too

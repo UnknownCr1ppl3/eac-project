@@ -1,0 +1,7 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <UsingTask TaskName="ValidateNTTargetVersion" AssemblyFile="C:\Program Files (x86)\Windows Kits\10\build\10.0.26100.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll"/>
+  <Target Name="Test">
+    <ValidateNTTargetVersion ValidNTTargetVersions="0xA000010;0xA00000C" CurrentNTTargetVersion="0xA000010"/>
+    <Message Text="TASK RAN OK"/>
+  </Target>
+</Project>

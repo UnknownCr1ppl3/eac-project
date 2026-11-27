@@ -1,0 +1,9 @@
+﻿AUTHOR: lolz5465az | DATE: 17th July 2026, 02:22 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+Just as additional input: while EAC does have a function that performs a timing-related check, it is not the o
+ne they actually use for their main timing measurements. They rely on different (virtualized) functions instea
+d. The function (What you used, esentially) below is used specifically to measure CPUID timing overhead: From 
+what Iâ€™ve seen and reversed, their actual timing checks are more sophisticated: they perform a random number
+ of RDTSC calls (ranging from a few hundred up to tens of thousands) rather than using a certain fixed amount.
+

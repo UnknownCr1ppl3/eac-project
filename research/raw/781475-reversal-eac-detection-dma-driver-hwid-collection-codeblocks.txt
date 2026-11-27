@@ -1,0 +1,92 @@
+﻿=== CODE ===
+<QueryList><Query Path='{{0}}'><Select>{{1}}</Select></Query></QueryList>
+Event/System/TimeCreated[timediff(@SystemTime) <= {{...}}]
+ and Event/System/Provider[@Name='{{...}}']
+ and Event/System/Provider[@EventSourceName='{{...}}']
+ and Event/System/EventID={{...}}
+
+=== CODE ===
+PsSetCreateProcessNotifyRoutineEx   <- NtfB
+PsSetCreateThreadNotifyRoutine      <- NtfF
+PsSetLoadImageNotifyRoutine         <- NtfL   (the .sys/.dll/.ocx classifier @ 0x30BE15)
+ObRegisterCallbacks                 <- Obt    (handle protection)
+CmRegisterCallback(Ex)              <- CM11..CM32 (+ CMAl/Ca/Sb/Sc)
+WFP callouts + classify in/out/stream <- WfpC, WfpS, ClfC, ClfI, ClfO, Clfs
+device/PnP + USB class              <- Devi, UsbC
+ETW                                 <- EtwB
+watchdog                            <- Wdog
+memory introspection                <- ViMm
+SMBIOS fingerprint                  <- SmBf
+container/message lib               <- Cont, Dcdd
+
+=== CODE ===
+Global\EasyAntiCheat_EOSEventDriver    (exe 0xBC762)
+Global\EasyAntiCheat_EOSEventGame      (exe 0xBD236)
+Global\EasyAntiCheat_EOSEventModule    (exe 0xBD27A)
+Global\EasyAntiCheat_EOSBin            (exe 0xBC8C8, shared section/bin object)
+SYSTEM\CurrentControlSet\Services\EasyAntiCheat_EOS\Attestation   (0xB0C00)
+HKLM\Software\EasyAntiCheat_EOS
+ProductsInstalled                     (0xB0E50)
+ErrRpt_GameCrashExitStatus            (0xBC694)
+ErrRpt_LastUnloadDuration             (0xBC858)
+ErrRpt_GameState / ErrRpt_ServiceState (0xBD104 / 0xBD126)
+ErrRpt_GameCrashExitTime              (0xBD15A)
+ErrRpt_LastInitTime                   (0xBD18C)
+ErrRpt_GameCrashCreateTime            (0xBD1B4)
+ErrRpt_LastInitProductId / ErrRpt_LastProductId / ErrRpt_GameCrashProductId
+ErrRpt_LastInitSandboxId              (0xBD300)
+ErrRpt_LastInitDeploymentId           (0xBD332)
+
+=== CODE ===
+writes:  [dst+0x00] = type      (1..5, or 0)
+         [dst+0x04] = class     (>= 2, or == 2 when type == 0)
+         [dst+0x08] = 0x378     (fixed marker, 888)
+error:   0x80100004 on invalid args
+success: returns 0x100000
+
+=== CODE ===
+https://api.epicgames.dev/telemetry/data/datarouter/api/v1/public/data?AppVersion=1.0.0&AppEnvironment=Production&UploadType=sdkevents&AppID=EOSSDK.AntiCheatExt.Service&SessionId=      (exe 0xAFC2C)
+Â 
+https://datarouter.ol.epicgames.com/datarouter/api/v1/public/data?AppVersion=1.0.0&AppEnvironment=Production&UploadType=eteventstream&AppID=easyanticheat&SessionId=        (exe 0xAFCE0)
+
+=== CODE ===
+{"Events":[          (0xAFBA8)
+{"EventName":"       (0xAFBB4)
+","Source":"         (0xAFBC3)
+","BuildTime":"      (0xAFBCE)
+","ProductId":"      (0xAFBDC)
+","SandboxId":"       (0xAFBEA)
+","DeploymentId":"    (0xAFBF8)
+","OSName":"         (0xAFC09)
+","OSVer":"           (0xAFC14)
+","BuildId":          (0xAFC1E)  <- numeric, no closing quote
+
+=== CODE ===
+AntiCheat.Generic.TestValue
+AntiCheat.Error.Bugcheck / BugcheckDetailed
+AntiCheat.Error.GameTrust
+AntiCheat.Error.GameApplicationError
+AntiCheat.Error.IntegrityViolation
+AntiCheat.Warning.ChunkFailure
+AntiCheat.Warning.GameTerminationAbnormal
+AntiCheat.Error.GameHardError
+AntiCheat.Warning.AbnormalShutdown
+AntiCheat.Error.Launch
+AntiCheat.Warning.BadOSVersion
+AntiCheat.Error.ValidateError
+AntiCheat.Info.DriverInitResult
+AntiCheat.Error.ServiceUpdateFailed
+AntiCheat.Info.DriverInitTime
+AntiCheat.Info.DriverUnloadDuration
+AntiCheat.Error.GameException
+AntiCheat.Error.NetworkProtocol
+AntiCheat.Error.Theia
+AntiCheat.Info.SandboxInfo / SandboxEventInfoFile / SandboxProcess
+AntiCheat.Error.Undefined
+
+=== CODE ===
+ENCRYPT:   c[i] = ( d[i] + d[i+1] + 3*i ) mod 256      with d[n] = 0
+DECRYPT:   d[n-1] = ( c[n-1] - 3*(n-1) ) mod 256
+           d[i]   = ( c[i] - d[i+1] - 3*i ) mod 256    for i = n-2 .. 0
+
+

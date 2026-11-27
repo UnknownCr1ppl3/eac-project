@@ -1,0 +1,61 @@
+<!-- WindowsKernelModeDriver10.0 toolset registration for VS2026 (v180).
+     The WDK 26100 installer doesn't register its driver toolset against VS2026,
+     so this folder mirrors what the WDK's VS extension creates: a toolset that
+     layers the WDK's driver build machinery over the MSVC v145 toolset. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildThisFileDirectory)ImportBefore\*.props" Condition="Exists('$(MSBuildThisFileDirectory)ImportBefore')" />
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.MSVC.Toolset.x64.props"/>
+
+  <PropertyGroup>
+    <!-- Hardcoded literals: passing $(WindowsSdkDir) through the toolset
+         evaluation chain leaves the parens escaped (%28x86%29) in the
+         task assembly paths, which then fail to load. -->
+    <WDKContentRoot>C:\Program Files (x86)\Windows Kits\10\</WDKContentRoot>
+    <WindowsDriverDir>$(WDKContentRoot)</WindowsDriverDir>
+    <WDKBuildFolder>10.0.26100.0</WDKBuildFolder>
+  </PropertyGroup>
+
+  <!-- The WDK VS extension normally defines these include roots; we
+       provide them directly so WindowsDriver.KernelMode.props' IncludePath
+       resolves. -->
+  <PropertyGroup>
+    <KM_IncludePath Condition="'$(KM_IncludePath)' == ''">$(WDKContentRoot)Include\$(WDKBuildFolder)\km</KM_IncludePath>
+    <UM_IncludePath Condition="'$(UM_IncludePath)' == ''">$(WDKContentRoot)Include\$(WDKBuildFolder)\um</UM_IncludePath>
+    <KIT_SHARED_IncludePath Condition="'$(KIT_SHARED_IncludePath)' == ''">$(WDKContentRoot)Include\$(WDKBuildFolder)\shared</KIT_SHARED_IncludePath>
+    <KIT_SHARED_INC_PATH_WDK Condition="'$(KIT_SHARED_INC_PATH_WDK)' == ''">$(WDKContentRoot)Include\$(WDKBuildFolder)\shared</KIT_SHARED_INC_PATH_WDK>
+    <CRT_IncludePath Condition="'$(CRT_IncludePath)' == ''">$(WindowsSdkDir)Include\$(WDKBuildFolder)\ucrt</CRT_IncludePath>
+    <DDK_INC_PATH Condition="'$(DDK_INC_PATH)' == ''">$(KM_IncludePath)</DDK_INC_PATH>
+    <WDK_UM_INC_PATH Condition="'$(WDK_UM_INC_PATH)' == ''">$(UM_IncludePath)</WDK_UM_INC_PATH>
+    <KMDF_INC_PATH Condition="'$(KMDF_INC_PATH)' == ''">$(KM_IncludePath)</KMDF_INC_PATH>
+  </PropertyGroup>
+
+  <!-- The Windows release boundary SDK versions the OS.props Choose walks.
+       26100 is above NI, so the Win11_GE branch is selected and only NI is
+       strictly required, but the full set keeps the chain valid for any
+       target version. -->
+  <PropertyGroup>
+    <TargetPlatformVersion_NI>10.0.22621.0</TargetPlatformVersion_NI>
+    <TargetPlatformVersion_CO>10.0.20348.0</TargetPlatformVersion_CO>
+    <TargetPlatformVersion_FE>10.0.19041.0</TargetPlatformVersion_FE>
+    <TargetPlatformVersion_MN>10.0.19041.0</TargetPlatformVersion_MN>
+    <TargetPlatformVersion_VB>10.0.19041.0</TargetPlatformVersion_VB>
+    <TargetPlatformVersion_19h1>10.0.19041.0</TargetPlatformVersion_19h1>
+    <TargetPlatformVersion_RS5>10.0.17763.0</TargetPlatformVersion_RS5>
+    <TargetPlatformVersion_RS4>10.0.17134.0</TargetPlatformVersion_RS4>
+    <TargetPlatformVersion_RS3>10.0.16299.0</TargetPlatformVersion_RS3>
+    <TargetPlatformVersion_RS2>10.0.15063.0</TargetPlatformVersion_RS2>
+    <TargetPlatformVersion_RS1>10.0.14393.0</TargetPlatformVersion_RS1>
+    <TargetPlatformVersion_TH2>10.0.10586.0</TargetPlatformVersion_TH2>
+    <TargetPlatformVersion_TH1>10.0.10240.0</TargetPlatformVersion_TH1>
+  </PropertyGroup>
+
+  <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Default.props" Condition="Exists('$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Default.props')"/>
+  <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Common.props" Condition="Exists('$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.Common.props')"/>
+  <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.KernelMode.props" Condition="'$(ConfigurationType)' != 'Application' and Exists('$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.KernelMode.props')"/>
+  <Import Project="$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.LateEvaluation.props" Condition="Exists('$(WDKContentRoot)build\$(WDKBuildFolder)\WindowsDriver.LateEvaluation.props')"/>
+
+  <Import Project="$(MSBuildThisFileDirectory)ImportAfter\*.props" Condition="Exists('$(MSBuildThisFileDirectory)ImportAfter')" />
+
+  <Import Project="$(_PlatformFolder)Platform.Common.props"/>
+</Project>

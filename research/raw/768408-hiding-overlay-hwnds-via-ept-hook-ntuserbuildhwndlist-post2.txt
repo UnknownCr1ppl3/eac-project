@@ -1,0 +1,6 @@
+﻿AUTHOR: Hattie8491 | DATE: 22nd August 2026, 02:48 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/768408-hiding-overlay-hwnds-via-ept-hook-ntuserbuildhwndlist.html
+---
+Stupid approach? The problem was never the HWND, the problem is when kernel level ACs start taking screenshots
+. You can literally just reuse the Discord HWND and be entirely fine? Just inject directly into the discord pr
+oc and then you won't even get those cross-proc drawing flags via ETW and whatever.

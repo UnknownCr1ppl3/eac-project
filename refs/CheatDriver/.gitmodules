@@ -1,0 +1,6 @@
+[submodule "SKLib"]
+	path = SKLib
+	url = https://github.com/cutecatsandvirtualmachines/SKLib.git
+[submodule "SharedCheatLibrary"]
+	path = SharedCheatLibrary
+	url = https://github.com/cutecatsandvirtualmachines/SharedCheatLibrary.git

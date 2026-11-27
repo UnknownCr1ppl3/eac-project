@@ -1,0 +1,45 @@
+﻿=== CODE ===
+NtQuerySystemInformation(SystemExtendedHandleInformation=0x40)
+  -> enumerate every handle in every process
+  -> OpenProcess(PROCESS_DUP_HANDLE, ownerPid)
+  -> DuplicateHandle() to copy foreign handles
+  -> NtQueryObject(class 1 = name, class 2 = type)
+  -> XOR-prefixed "File" check + path compare -> flag -> report
+  watchdog thread per batch, 100ms timeouts
+
+=== CODE ===
+view+0x10   game PID      -> service worker OpenProcess(0x101000)s it
+view+0x14   result bool   -> written before doorbell event
+view+0x18   payload size  (bounds <0x5FFFFE5, "Invalid binary size.")
+view+0x1C   driver image  -> WriteFile(EasyAntiCheat_EOSSys, view+0x1C, size)
+
+=== CODE ===
+int 0x29    352    fastfail on integrity failure -> bugcheck, no return
+rdtsc     1,060    timing / single-step / VM-exit detection
+wbinvd    1,228    cache invalidation around detection windows
+rdmsr/wrmsr 178    LSTAR/SYSENTER and feature MSR access
+mov cr/dr   110    CR3 private address space, DR0-7 breakpoint control
+cpuid        69    hypervisor leaf checks
+swapgs       24    raw kernel entry/exit primitives
+syscall     221    raw syscalls from interpreted code
+rdpmc/in/out/sidt  present
+
+=== CODE ===
+MBR:%08x                         ; MBR hash
+%02x:%02x:%02x:%02x:%02x:%02x    ; MAC
+%u.%u.%u.%u                      ; IPv4
+16B UUID / Part:%u / CD:%u / :lun=%llx / %016llx-%016llx
+
+=== CODE ===
+external readers   -> service-side global handle-table audit
+                      (detect + report; no kernel handle blocking)
+tool visibility    -> module census + version records + ntos .text hash
+unsigned/forged    -> cert-root validation (TrustedAppRoot/AuthRoot/...)
+input injection    -> mouclass code watch + device-stack inventory
+hypervisor/env     -> hvix64/hvax64/securekernel interrogation
+self-protection    -> OBJ_KERNEL_HANDLE, handle-less access, caller
+                      token checks, private CR3, IRQL masking, int29
+comms              -> EOSBin dropper+handshake, 3 KEVENTs, runtime
+                      device/0xE06B; no static IOCTL surface
+ban tracking       -> MBR/MAC/IP/UUID/disk fingerprinting
+

@@ -1,0 +1,15 @@
+﻿AUTHOR: obby1234 | DATE: 13th July 2026, 06:23 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+It's pointless if you're just hiding inside Hyper-V and not caring about VM exits. Yeah, I know this is the An
+ti-Cheat Bypass forum, that's exactly why I posted. This detection vector has been discussed in papers but nev
+er broken down like this on UC. And yet all your solutions still lead right back to Hyper-ReV or the same old 
+approaches. TPM boot attestation is not virtualization. The thread title literally says 'Virtualization Detect
+ion.' The optimal way to detect virtualization is through timing. Also, 'timings aren't really used anymore', 
+is that a joke? VMP still uses timing ( but just rdtsc, same as EAC ) . Just wait until ACs implement timing w
+ith Hyper-V compensation like VMAware already does. keep in notes the timing detection on vanguard also exists
+ with their rdmsr timing quoted from autovirt discord "also by only spoofing rdtsc you can simply rdmsr(0x10) 
+which reveals the true TSC and it will not match rdtsc since rdtsc just reads the tsc" EAC also has own timing
+ check, that yall know can be bypassed easily through offsettign the tsc, like in apexkvm did, but that will d
+ont work in the further next update when they know they tsc offseting still detectable. its just a matter of t
+ime yall.

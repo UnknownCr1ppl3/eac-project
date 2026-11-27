@@ -1,0 +1,12 @@
+﻿AUTHOR: WhiteByte | DATE: 23rd August 2026, 07:00 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/768408-hiding-overlay-hwnds-via-ept-hook-ntuserbuildhwndlist.html
+---
+Now we need to go atleast about ten years back in this matter : research about gSharedInfo / EnumWindows. I sp
+ent around three months reversing win32k, mostly because I had no prior clue about it (back in 2021, no genera
+tive AI existed to me at that time). Nobody is born a master, right? A simple threeâ€‘liner from user mode doe
+s all of it. No need for a Typeâ€‘1 hypervisor. In a DLL (External user-mode undetected for a decade): Do thes
+e steps: The BattleEye gold anti-cheat standard no longer stands... (UD) since who knows - from 2005 LOL My by
+passing and reversing effectively restores all external cheats from more than ten years ago. It is not just my
+ own Windows internals research. Cooperation is the key, and that is something many UC users do not seem to un
+derstand. The result (An UD overlay without hooks): WS_EX_LAYERED | WS_EX_COMPOSITED | WS_EX_TRANSPARENT | WS_
+EX_TOPMOST // How draw at 144 FPS without any stuttering... EDIT: To be updated soon...

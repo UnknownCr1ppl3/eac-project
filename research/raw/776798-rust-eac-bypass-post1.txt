@@ -1,0 +1,6 @@
+﻿AUTHOR: secretlay3r | DATE: 14th October 2026, 08:18 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+Sharing this EAC bypass that is basically physical mapping into usermode w/ hiding pages, works as of today on
+ Rust. Thanks to @wdqwdqwdgreg, @Shadows4s for sharing useful ideas and general help! Download: https://www.un
+knowncheats.me/forum/d...=file&id=58557

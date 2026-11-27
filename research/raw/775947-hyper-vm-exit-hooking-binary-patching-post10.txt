@@ -1,0 +1,9 @@
+﻿AUTHOR: qwnd1 | DATE: 10th October 2026, 07:01 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+There's two hypercalls capable of this: HvCallCollectLivedump = 0x008e, HvCallReadSystemMemory = 0x00f5 The la
+tter is entirely uninteresting because it requires the highest VTL that is enabled The livedump collection is 
+more interesting and actually does allow you to read some host memory. However, in my testing I wasn't able to
+ dump anything with it besides the .rdata section. I believe the handler doesn't allow you to dump anything be
+yond .rdata atleast for the hvax64.exe image. Might be wrong, though, was some time since I actually tried and
+ reversed some parts of hvax64.exe

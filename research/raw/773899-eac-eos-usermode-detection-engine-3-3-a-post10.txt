@@ -1,0 +1,4 @@
+﻿AUTHOR: DANNZ | DATE: 27th September 2026, 04:51 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/773899-eac-eos-usermode-detection-engine-3-3-a.html
+---
+So, is the use of the VEH Hook technique now detected?

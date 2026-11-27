@@ -1,0 +1,6 @@
+﻿AUTHOR: qwnd1 | DATE: 10th October 2026, 10:26 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+I just checked the latest hvix64.exe and it does exist? This is the hypercall table entry: where loc_FFFFF8000
+028F930 is the actual handler for the read SPA handler. Irrelevant anyways, but if you actually got the .pdb y
+ou should've spotted this.

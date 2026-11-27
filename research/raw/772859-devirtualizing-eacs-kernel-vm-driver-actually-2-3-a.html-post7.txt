@@ -1,0 +1,5 @@
+﻿AUTHOR: notaskid65 | DATE: 20th September 2026, 06:34 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772859-devirtualizing-eacs-kernel-vm-driver-actually-2-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: what the driver actually does (part 2/3)
+---
+and if you had more than 2 braincells to put together you would understand thats not what OP did

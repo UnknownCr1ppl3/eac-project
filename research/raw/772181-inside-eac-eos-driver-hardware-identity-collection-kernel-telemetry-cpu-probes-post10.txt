@@ -1,0 +1,20 @@
+﻿AUTHOR: lauralex | DATE: 15th September 2026, 08:33 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+- KEVLAR â€” Windows environment: Added captured and modeled kernel state, processes, modules, registry keys, 
+files, devices and hardware responses so EOS could inspect a coherent Windows environment. - KEVLAR â€” Kernel
+ APIs: Implemented missing calls and corrected their structures, return values, output buffers, handles and ob
+ject lifetimes. - KEVLAR â€” Memory: Fixed permissions, lazy page loading, process attachment, physical-memory
+ aliases and coherence between different mappings. - KEVLAR â€” Scheduling: Fixed worker execution, blocking w
+aits, periodic timers, cross-processor callbacks and unload ordering. - KEVLAR â€” CPU behavior: Added or corr
+ected privileged instructions, MSRs, debug state, performance counters, processor tracing and exception delive
+ry. - KEVLAR â€” Virtual time: Made timestamps, shared clocks and scheduler deadlines consistent, including ti
+ming-dependent initialization. - KEVLAR â€” OS interactions: Implemented callback delivery and corrected regis
+try notifications, IRP dispatch/completion, cancellation and captured storage responses. - KEVLAR â€” Faster i
+nvestigation: Reduced mapping and hook overhead, added guarded optimizations, and allowed eligible missing-pro
+vider/MSR repairs to resume a resident run. Durable checkpoints are still unimplemented. - Unicorn â€” Correct
+ness patches: Fixed AVX/SSE state, upper vector lanes, PUSHF, CR8, delivered-exception state and timestamp obs
+ervation boundaries. - Unicorn â€” Instrumentation and performance: Added MSR hooks, branch stepping and instr
+uction-retirement observation; optimized memory-map lookups and inactive hook traversal. The idea is to have a
+ sandbox as close as possible as the host machine, mirroring the host machine's state 1:1 (or very close) unde
+r each aspect.

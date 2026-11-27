@@ -1,0 +1,4 @@
+﻿AUTHOR: RepairDC | DATE: 21st October 2026, 06:32 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+its a PoC, not meant to be a full source lol

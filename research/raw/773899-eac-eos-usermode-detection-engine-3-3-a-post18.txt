@@ -1,0 +1,23 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 1st October 2026, 08:53 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/773899-eac-eos-usermode-detection-engine-3-3-a.html
+---
+the post contains more than one lol - handles : service enumerates all handles via SystemExtendedHandleInforma
+tion=0x40, opens owners with PROCESS_DUP_HANDLE, dups foreign handles, NtQueryObject type/name check, path com
+pare. hold a handle to the game and you're flagged with your pid attached - the input model: sendinput/mouse_e
+vent/keybd_event go through one hooked iat slot into a vm cell that decides if NtUserSendInput runs. verdict i
+s hDevice vs a live hid inventory, 1065 vid / 914 pid instance paths. synthetic input has no backing hid repor
+t which gets flagged, same for drivers using mouclass. - KiUserApcDispatcher / KiUserCallbackDispatcher / KiUs
+erExceptionDispatcher / LdrInitializeThunk jmp onto vm cells. apc injection and thread init transit the vm - f
+ortnite .text hashed at fixed offsets, ~50 checks in a ring registry, 123 trampolines logging arg0 tell me whi
+ch of these isn't a specified detection method lmao the claim was never "they use syscalls". it's that no ssn 
+exists as an immediate in 20MB of vm code, numbers are runtime-assembled, and the thunk shape is vmexit->sysca
+ll->vmenter with eax marshalled from [r12+0x140]. and THAT is what matters if you're trying to hook or scan th
+em the "how" is specified wherever the bytes allowed it. but whats missing is what the checks compare, the inp
+ut verdict bytecode, the catalog keys. and i never claimed it's finished xD the post lists its own unresolved 
+surface and says 78.7% of the cell graph. nobody reading it thinks it's 80% because it tells you what it could
+n't resolve. that's not misleading every claim is byte verified unless marked inferred, and inferred claims ar
+e marked. the addresses are printed, anyone with a dump of september 24, 2026 bins can verify them. the format
+ting is obv ai but.. everything else isn't ? unicorn doesn't produce 150 key applications and 1228 live frames
+ by guessing the tpm part is one line in the service section and xsquad already confirmed, it matches what he 
+captured in ring0, so it's the least novel thing in the post. the new stuff is the usermode engine internals i
+f there's a specific claim you think is wrong please name it and i'll recheck it

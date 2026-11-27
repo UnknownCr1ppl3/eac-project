@@ -1,0 +1,6 @@
+﻿=== CODE ===
+nt!KeGetCurrentThread:
+    mov     rax, gs:[188h]
+    ret
+
+

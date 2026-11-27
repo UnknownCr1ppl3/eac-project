@@ -1,0 +1,26 @@
+﻿AUTHOR: peyyix | DATE: 8th October 2026, 10:12 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+Im on currently working on DXE hypervisor for intel cpu my WMAware score is 1/84 right now only thing that i c
+an not pass is timing checks and my score is between 900-950 do you guys know any method, exit handler, or som
+ething that i can make my timing score better or bypass it for AC s timing checks [NOT DETECTED] Checking VMID
+... [NOT DETECTED] Checking CPU brand... [NOT DETECTED] Checking CPUID hypervisor bit... [NOT DETECTED] Checki
+ng hypervisor str... [NOT DETECTED] Checking DLLs... [NOT DETECTED] Checking Wine... [NOT DETECTED] Checking g
+amarue ransomware technique... [NOT DETECTED] Checking BOCHS CPU techniques... [NOT DETECTED] Checking device 
+handles... [NOT DETECTED] Checking VPC invalid instructions... [NOT DETECTED] Checking task segment and descri
+ptor tables... [NOT DETECTED] Checking STR instruction... [NOT DETECTED] Checking mutex strings... [NOT DETECT
+ED] Checking thread count mismatch... [NOT DETECTED] Checking [removed]oo... [NOT DETECTED] Checking Azure Hyp
+er-V... [NOT DETECTED] Checking display... [NOT DETECTED] Checking CPUID signatures... [NOT DETECTED] Checking
+ Intel KGT signature... [NOT DETECTED] Checking drivers... [NOT DETECTED] Checking virtual disks... [NOT DETEC
+TED] Checking virtual GPUs... [NOT DETECTED] Checking power capabilities... [NOT DETECTED] Checking virtual pr
+ocessors... [NOT DETECTED] Checking registry emulation... [NOT DETECTED] Checking firmware... [NOT DETECTED] C
+hecking PCI vendor/device ID... [NOT DETECTED] Checking ACPI device signatures... [NOT DETECTED] Checking unde
+fined exceptions... [NOT DETECTED] Checking DBVM hypervisor... [NOT DETECTED] Checking boot logo... [NOT DETEC
+TED] Checking kernel objects... [NOT DETECTED] Checking NVRAM... [NOT DETECTED] Checking system timers... [NOT
+ DETECTED] Checking model specific registers... [NOT DETECTED] Checking instruction capabilities... [NOT DETEC
+TED] Checking interrupt shadows... [NOT DETECTED] Checking hypervisor interception... [NOT DETECTED] Checking 
+KVM interception... [NOT DETECTED] Checking single step behavior... [NOT DETECTED] Checking instructions in co
+mpat mode... [NOT DETECTED] Checking SVM exceptions... [NOT DETECTED] Checking measured boot logs... [NOT DETE
+CTED] Checking TPM... [NOT DETECTED] Checking EPT/NPT hooking... [ DETECTED ] Checking timing anomalies... VM 
+brand: Unknown VM type: Unknown VM likeliness: 45% VM confirmation: false VM detections: 1/84 ===== CONCLUSION
+: Running on bare metal =====

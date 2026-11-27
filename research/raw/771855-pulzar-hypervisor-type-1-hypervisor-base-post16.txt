@@ -1,0 +1,17 @@
+﻿AUTHOR: qwnd1 | DATE: 14th September 2026, 05:47 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771855-pulzar-hypervisor-type-1-hypervisor-base.html
+---
+I do not have the physical Intel hardware to test so and didn't wanna buy seperate hardware to test this. As s
+aid, it's open work. The entire foundation (VLAPIC, IPIs, PCI, ACPI, APIC, GDT/IDT, etc. layer is already ther
+e). If anyone is willing to implement Intel support, and specifically support for posted-interrupts, APICv, an
+d so on, be free to make an PR. Judging code by the use of AI within a time age where AI accelerates your codi
+ng speed in such a way that makes it stupid to not use is just stupid. pulzar would've probably taken years to
+ write on it's own. And I'm not overexaggerating, pulzar currently is roughly 100k LoC, and I know, there is A
+MD hypervisors that have under 1k LoC, but they do not have a full microkernel infrastructure, not the code qu
+ality, unit test quality, interrupt virtualization, device virtualization layer via iced (also used to virtual
+ize the vLAPIC properly, most toy hypervisors simply lock common instructions used for accesses, see barevisor
+'s APIC-bringup implemnetation), and so on. pulzar is not a toy hypervisor. It virtualizes interrupts and devi
+ces properly (APIC & NVMes, for now). Anyway, judge the code by the actual functionality and quality not by th
+e use of AI. (Also, I specifically left the AGENTS.md within there, so that anyone who wants to add functional
+ity, such as nested virtualization, NIC spoofing, etc., will have an easier time. It gives detailed instructio
+ns on how to code, on how to solve ambiguity, on what to achieve, etc.)

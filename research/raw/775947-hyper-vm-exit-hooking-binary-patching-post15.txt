@@ -1,0 +1,7 @@
+﻿AUTHOR: Shadows4s | DATE: 10th October 2026, 09:59 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+u dont need pdb for that u can find it easy i just open it in ida and follow the pipeline its limited for many
+ things one of them is PFN filter so its not complate .text coverage also i saw some missing for pages that co
+uld be clean and there is more... the summary i dont think it would be useable it will need alot of rework and
+ in the end can lead to false detections but ye nice finding

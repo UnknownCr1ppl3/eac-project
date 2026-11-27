@@ -1,0 +1,81 @@
+﻿
+************* Preparing the environment for Debugger Extensions Gallery repositories **************
+   ExtensionRepository : Implicit
+   UseExperimentalFeatureForNugetShare : true
+   AllowNugetExeUpdate : true
+   NonInteractiveNuget : true
+   AllowNugetMSCredentialProviderInstall : true
+   AllowParallelInitializationOfLocalRepositories : true
+
+   EnableRedirectToV8JsProvider : false
+
+   -- Configuring repositories
+      ----> Repository : LocalInstalled, Enabled: true
+      ----> Repository : UserExtensions, Enabled: true
+
+>>>>>>>>>>>>> Preparing the environment for Debugger Extensions Gallery repositories completed, duration 0.000 seconds
+
+************* Waiting for Debugger Extensions Gallery to Initialize **************
+
+>>>>>>>>>>>>> Waiting for Debugger Extensions Gallery to Initialize completed, duration 0.016 seconds
+   ----> Repository : UserExtensions, Enabled: true, Packages count: 0
+   ----> Repository : LocalInstalled, Enabled: true, Packages count: 29
+
+Microsoft (R) Windows Debugger Version 10.0.26100.6584 AMD64
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+
+Loading Dump File [C:\Windows\MEMORY.DMP]
+Kernel Bitmap Dump File: Kernel address space is available, User address space may not be available.
+
+Primary dump contents written successfully
+
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release
+
+************* Path validation summary **************
+Response                         Time (ms)     Location
+OK                                             C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release
+Symbol search path is: C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release
+Executable search path is: C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release
+Windows 10 Kernel Version 26100 MP (16 procs) Free x64
+Product: WinNt, suite: TerminalServer SingleUserTS Personal
+Edition build lab: 26100.1.amd64fre.ge_release.240331-1435
+Kernel base = 0xfffff800`ef000000 PsLoadedModuleList = 0xfffff800`efef5710
+Debug session time: Thu Nov 26 14:13:11.387 2026 (UTC + 2:00)
+System Uptime: 0 days 0:09:24.554
+Loading Kernel Symbols
+...............................................................
+................................................................
+................................................................
+...................................
+Loading User Symbols
+PEB is paged out (Peb.Ldr = 000000b8`62906018).  Type ".hh dbgerr001" for details
+Loading unloaded module list
+...............
+
+************* Symbol Loading Error Summary **************
+Module name            Error
+ntkrnlmp               The system cannot find the file specified
+
+You can troubleshoot most symbol related issues by turning on symbol loading diagnostics (!sym noisy) and repeating the command that caused symbols to be loaded.
+You should also verify that your symbol search path (.sympath) is correct.
+For analysis of this file, run !analyze -v
+15: kd> cdb: Reading initial command '.symopt+4094; .reload /i C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release\CheatDriver.sys=FFFF8E80B8E00000;'
+Symbol options are 0xB43B7:
+  0x00000001 - SYMOPT_CASE_INSENSITIVE
+  0x00000002 - SYMOPT_UNDNAME
+  0x00000004 - SYMOPT_DEFERRED_LOADS
+  0x00000010 - SYMOPT_LOAD_LINES
+  0x00000020 - SYMOPT_OMAP_FIND_NEAREST
+  0x00000080 - SYMOPT_IGNORE_CVREC
+  0x00000100 - SYMOPT_NO_UNQUALIFIED_LOADS
+  0x00000200 - SYMOPT_FAIL_CRITICAL_ERRORS
+  0x00004000 - SYMOPT_PUBLICS_ONLY
+  0x00010000 - SYMOPT_AUTO_PUBLICS
+  0x00020000 - SYMOPT_NO_IMAGE_SEARCH
+  0x00080000 - SYMOPT_NO_PROMPTS
+15: kd> 
+cdb exit: -1

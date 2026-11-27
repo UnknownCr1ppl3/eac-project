@@ -1,0 +1,7 @@
+﻿AUTHOR: rhaym | DATE: 1st October 2026, 07:25 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774551-kernel-code-execution-ac-vbs.html
+---
+File ApprovedSHA256: a74380a10c0efdf86c965288bde6447f687445cd7b1afa2426cce7f7b2090f64 - msrkit.zipSHA256: 68d7
+61a460c9cd76cc4f47275e2fbadfa058e47735601ae737ffe7d6882d32b0 - AmdTools64.sysInterested in how we analyze file
+s? Click here to find out. Download: https://www.unknowncheats.me/forum/d...=file&id=58130 Thanks for sharing!
+

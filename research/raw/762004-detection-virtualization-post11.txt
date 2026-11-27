@@ -1,0 +1,4 @@
+﻿AUTHOR: jajaymot | DATE: 16th July 2026, 12:06 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+This extra overhead on CPUID is not really detectable. The NPT heavy swappuing is though..

@@ -1,0 +1,13 @@
+﻿AUTHOR: laithiraq | DATE: 16th November 2026, 12:30 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
+---
+did you miss the part where i said "magically"? its not easy and its def not that straight forward, emulation 
+is one way to go about it but its not the only possible one theoratically. what does "disable" mean in this co
+ntext? does "sc stop EAC" count as disabling the anti cheat? do we go further and attack the anti cheat direct
+ly? do we take it a step further and emulate the network stack and heartbeat and pass valid packets back to EA
+C servers? do we take it even one more step further and just sit 1 layer above the anti cheat (hypervisors) th
+at way we can attack the anti cheat freely for example intercepting their exceptions and callbacks? all of the
+se can be called "disabling the anti cheat" but as u can see they're all vastly dif approaches and it all depe
+nds on what u mean exactly, this kid just wants to cheat sat in a bathroom and thought to himself "why cant i 
+just use ReadProccessMemory from usermode? hmmm because EAC blocks it so let me disable EAC and go back to doi
+ng that" and thought he revolutionized an approach to the topic its called (the Dunning-Kruger effect)

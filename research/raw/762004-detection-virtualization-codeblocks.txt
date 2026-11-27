@@ -1,0 +1,168 @@
+﻿=== CODE ===
+bool is_intel = cpu::is_intel();
+ double threshold = 2.5;
+Â 
+ if (util::hyper_x() == HYPERV_HOST) {
+     if (is_intel) {
+         threshold = 17.5;
+     } else {
+         threshold = 45.0;
+     }
+ }
+
+=== CODE ===
+if (latency_ratio >= threshold) {
+     hypervisor_detected = true;
+ }
+
+=== CODE ===
+if (best_cpuid_l > 2000 ||
+     best_ref_l > 2000 ||
+     best_cpuid_l == 1 ||
+     best_ref_l == 1) {
+     hypervisor_detected = true;
+ }
+
+=== CODE ===
+const uint64_t before = __rdtsc();
+Â 
+ int registers[4];
+ __cpuidex(registers, 1, 0);
+Â 
+ const uint64_t after = __rdtsc();
+Â 
+ const uint64_t elapsed =
+     after - before;
+
+=== CODE ===
+KIRQL old_irql = KeGetCurrentIrql();
+Â 
+ // The attributed reconstruction writes CR8 directly.
+ __writecr8(0xF);
+Â 
+ uint64_t cpuid_cycles = 0;
+ uint64_t baseline_cycles = 0;
+Â 
+ for (int i = 0; i < 100; ++i) {
+     const uint64_t before = __rdtsc();
+Â 
+ ```
+   int registers[4];
+   __cpuidex(registers, 1, 0);
+Â 
+   const uint64_t after = __rdtsc();
+Â 
+   cpuid_cycles += after - before;
+Â 
+ ```
+Â 
+ }
+Â 
+ for (int i = 0; i < 100; ++i) {
+     const uint64_t before = __rdtsc();
+     const uint64_t after = __rdtsc();
+Â 
+ ```
+   baseline_cycles += after - before;
+Â 
+ ```
+Â 
+ }
+Â 
+ __writecr8(old_irql);
+Â 
+ const double ratio =
+     baseline_cycles
+         ? static_cast<double>(cpuid_cycles) /
+           static_cast<double>(baseline_cycles)
+         : 0.0;
+
+=== CODE ===
+vmcb->control.intercept_misc1 &=
+     ~AMD_INTERCEPT_CPUID;
+
+=== CODE ===
+bool is_intel = cpu::is_intel();
+ double threshold = 2.5;
+Â 
+ if (util::hyper_x() == HYPERV_HOST) {
+     threshold = is_intel ? 17.5 : 45.0;
+ }
+Â 
+ const double ratio =
+     best_ref_l
+         ? static_cast<double>(best_cpuid_l) /
+           static_cast<double>(best_ref_l)
+         : 0.0;
+Â 
+ if (ratio >= threshold) {
+     hypervisor_detected = true;
+ }
+Â 
+ if (best_cpuid_l > 2000 ||
+     best_ref_l > 2000 ||
+     best_cpuid_l == 1 ||
+     best_ref_l == 1) {
+     hypervisor_detected = true;
+ }
+
+=== CODE ===
+__int64 MeasureCpuidRdtscTiming()
+{
+    unsigned __int8 SavedIrql;          // r10
+    __int64 CumulativeCpuidTiming;      // r11
+    __int64 RdtscOverheadIterations;    // r9
+    __int64 CpuidIterations;            // rdi
+    unsigned __int64 TscBeforeCpuid;    // r8
+    unsigned __int64 TscAfterCpuid;     // rax
+    __int64 CumulativeRdtscOverhead;    // rbx
+    unsigned __int64 TscBeforeRdtsc;    // rcx
+    unsigned __int64 TscAfterRdtsc;     // rax
+    __int128 CpuidResult;               // [rsp+20h] [rbp-30h] BYREF
+    __int128 TimingData;                // [rsp+30h] [rbp-20h]
+    __int64 RdtscOverheadTotal;         // [rsp+40h] [rbp-10h]
+Â 
+    CpuidResult = 0;
+    RdtscOverheadTotal = 0;
+    TimingData = 0;
+Â 
+    SavedIrql = KeGetCurrentIrql();
+    __writecr8(0xFu);
+Â 
+    CumulativeCpuidTiming = *((_QWORD *)&TimingData + 1);
+    RdtscOverheadIterations = 100;
+    CpuidIterations = 100;
+Â 
+    do
+    {
+        TscBeforeCpuid = __rdtsc();
+        _RAX = 1;
+        __asm { cpuid }
+        *(_QWORD *)&CpuidResult = __PAIR64__(_RBX, _RAX);
+        *((_QWORD *)&CpuidResult + 1) = __PAIR64__(_RDX, _RCX);
+        TscAfterCpuid = __rdtsc();
+Â 
+        CumulativeCpuidTiming += TscAfterCpuid - TscBeforeCpuid;
+        --CpuidIterations;
+    }
+    while (CpuidIterations);
+Â 
+    CumulativeRdtscOverhead = RdtscOverheadTotal;
+    *((_QWORD *)&TimingData + 1) = CumulativeCpuidTiming;
+Â 
+    do
+    {
+        TscBeforeRdtsc = __rdtsc();
+        TscAfterRdtsc = __rdtsc();
+        CumulativeRdtscOverhead += TscAfterRdtsc - TscBeforeRdtsc;
+        --RdtscOverheadIterations;
+    }
+    while (RdtscOverheadIterations);
+Â 
+    RdtscOverheadTotal = CumulativeRdtscOverhead;
+    __writecr8(SavedIrql);
+Â 
+    return sub_18008DA94(&CpuidResult); // thunk into VM
+}
+
+

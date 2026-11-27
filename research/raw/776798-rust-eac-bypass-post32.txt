@@ -1,0 +1,4 @@
+﻿AUTHOR: containerking | DATE: 26th October 2026, 05:01 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+latest EAC EOS detects this driver/load method and explicitly states to unload before launching game

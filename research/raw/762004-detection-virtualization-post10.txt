@@ -1,0 +1,18 @@
+﻿AUTHOR: obby1234 | DATE: 13th July 2026, 06:35 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+YEAH FRR, rn hyper-reV being slopped everywhere. and I predict that within the next month or so, some AC will 
+implement better timing checks to detect all of this. That's exactly why I created this thread. hyper-reV is s
+till detectable by timing. it intercepts every CPUID exit to check for its hypercall key then forwards to Hype
+r-V, but that check itself adds real overhead on top of Hyper-V's own exit handling. bare Hyper-V already has 
+a measurable CPUID latency, and hyper-reV just makes it worse. there's no CPUID caching, no exit suppression, 
+nothing to reduce that cost. the hyper-reV devs (noah) never accounted for vmexit timing at all, not on Intel,
+ not on AMD. since both of this architecture have different how they handle vmexit , pls look at the threads i
+ make i already tell you this also the cross-core counter method in vmaware doesn't even use RDTSC. it measure
+s through a counter on a different core via cache coherency latency. TSC offsetting tricks like ApexKVM do not
+hing against it. people keep saying 'timing detection is dead because Hyper-V is on every Windows machine.' Wr
+ong. you compensate for Hyper-V's baseline, then flag anything with extra overhead, like a second hypervisor s
+itting underneath it. ( if you really read my threads you will know it ) Also, I haven't checked BattlEye yet,
+ but back to the topic that this timing detection is still important and gets ignored by most ACs. If you're b
+uilding an undetected VM, this timing detection is annoying as [removed] once the target implements it properl
+y.

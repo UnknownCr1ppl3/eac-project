@@ -1,0 +1,5 @@
+﻿AUTHOR: MinaMeow | DATE: 15th November 2026, 01:40 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
+TITLE: [Information] Full Reversal of EAC (Detection for DMA/Driver, HWID Collection)
+---
+Well, i did found some more like USB Serials and so on. I will update my Thread once i got more

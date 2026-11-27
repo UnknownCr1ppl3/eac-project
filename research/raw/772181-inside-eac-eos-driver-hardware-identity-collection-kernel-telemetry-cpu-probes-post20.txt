@@ -1,0 +1,5 @@
+﻿AUTHOR: rqhz | DATE: 16th September 2026, 12:39 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Yep I dont wanna know how many anticheats reverse their competitor to find new ways on detecting things. In th
+e codebase there are prob comments like //Thanks EAC for the idea or [removed] like this HAHAHAHAH

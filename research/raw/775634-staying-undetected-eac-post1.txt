@@ -1,0 +1,19 @@
+﻿AUTHOR: uncleron1337 | DATE: 7th October 2026, 07:00 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775634-staying-undetected-eac.html
+---
+So I have been working on a self project for a little while now, it's an external for Fortnite. It uses a BYOV
+D and an exploit to read/write memory, currently for my overlay I am using the default windows api to draw (Ye
+s I know this is probably getting me banned), and for aiming I am using memory aim (method shouldn't be the re
+ason I am banned). The reason I am making this post is because I have recently been banned, the first account 
+I had last around 1-2 months and the second account only lasted like one and a half weeks. Going forward I pla
+n to change my overlay to hijacking discords overlay and this time around I think I was detected from loading 
+the driver while the game was open by accident so I plan to make it close EAC and force close Fortnite before 
+loading anything. I am still a beginner and going forward I am a little lost at what to do now. I tried emulat
+ing with KEVLAR but honestly I don't even know how to make that useful, I don't even think I could get it to a
+ctually run the anticheat and also even if I did I probably couldn't even understand what the logs meant. Coul
+d someone explain to me what I should do now to mitigate detection? I plan to first test to see if my spoofer 
+is the issue by playing a tournament without any cheats, then I will play a tournament with no aimbot and just
+ esp, and then finally I will test out my memory aim if I pass those tests (likely I wont). If anyone could gi
+ve me some info I could find useful please let me know anything is appreciated. Also quick question, does Fort
+nite ban more then just TPM on tournies or is that the only extra identifier they target on tournies. Verity -
+>

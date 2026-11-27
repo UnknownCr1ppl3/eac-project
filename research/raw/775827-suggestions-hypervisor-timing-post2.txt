@@ -1,0 +1,7 @@
+﻿AUTHOR: hitome55 | DATE: 9th October 2026, 03:11 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+only way to do it on intel that i know of is to optimize your hypervisor + cache cpuid + fix rdstc timing. tha
+t or directly patch the anticheat function responsible for the timing checks, which is the easiest way; especi
+ally if you have implemented any form of slat hooking (ept for intel / npt for amd) as you can directly patch 
+the function and have any reads there show the original function/bytes.

@@ -1,0 +1,6 @@
+﻿AUTHOR: OutBreakJR | DATE: 31st October 2026, 04:42 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/779262-writable-cipolicy-page-26200-vbs-dse-bypass-vbs-running.html
+---
+Patch SeCiCallbacks; of course, HVCI Off is required. SecureBoot doesn't matter, it protects the boot process 
+as the name implies. If you want something functional with HVCI On, dedicate a few years of your life to disco
+vering a zero-day; no one is going to hand that to you here

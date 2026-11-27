@@ -1,0 +1,5 @@
+﻿AUTHOR: CatCaller | DATE: 1st October 2026, 09:44 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774584-eac-rust-reversal-update-detection-vectors-hwid-identifiers-traces-misc.html
+TITLE: [Information] EAC Rust Reversal (Latest Update) | Detection Vectors, HWID Identifiers, Traces, Misc
+---
+Obf ai didnt go through the obf code

@@ -1,0 +1,6 @@
+﻿AUTHOR: vectless | DATE: 14th September 2026, 01:45 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771855-pulzar-hypervisor-type-1-hypervisor-base.html
+---
+The point of writing a hypervisor properly is that it should be working across both AMD and Intel, not tied to
+ one vendor. He probably didn't have enough tokens to get claude to implement EPTs ^^ Why are we boycotting in
+tel

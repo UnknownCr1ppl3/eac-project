@@ -1,0 +1,10 @@
+﻿AUTHOR: Mevasik | DATE: 18th July 2026, 05:35 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+EAC has a similar way to measure CPUID latency, which is described in this article. And it appeared earlier th
+an in vmaware. And users even talked about this on this forum earlier, quite a long time ago. The Hyper-Rev yo
+u mention, by the way, can be said to be a regular voyager. And as I understand it, according to your messages
+, you don't understand anything about it. What can you call an article about timing checks "Hyper-reV"? What i
+s "tpm-attestation"? And, theoretically, your "ideal" tpm-boot-attestation can be bypassed using a hypervisor.
+ You can create your own TPM . The article is quite good, I did not see what "claude" wrote. At least all the 
+information is valid.

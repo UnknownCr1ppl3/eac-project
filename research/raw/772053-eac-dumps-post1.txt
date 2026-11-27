@@ -1,0 +1,10 @@
+﻿AUTHOR: ExFreePool | DATE: 14th September 2026, 07:32 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772053-eac-dumps.html
+---
+hello ive always wondered how people completely devirtualise eac and get all imports. for my personal products
+ i manually reverse windows to the point if i handle everything windows can see im applying it to the anti-che
+at or i directly hook functions the AC calls and see what they get in and output and handle them directly like
+ that might seem stupid or whatever but id rather ask here and seem stupid then go down a rabbit whole of gues
+sing. so if anyone could walk me thru how they do this or even just a pointer in the right direction would be 
+nice so then each EAC update i can grab it directly from there instead of having to hook every function on the
+ planet to figure out what they added for identifiers.

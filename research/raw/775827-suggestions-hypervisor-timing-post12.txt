@@ -1,0 +1,52 @@
+﻿AUTHOR: Kotamobagu | DATE: 11th October 2026, 05:21 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+[NOT DETECTED] Checking VMID... [DEBUG] CPUID: max extended leaf = 2147483683 [DEBUG] CPU: AMD Ryzen 5 5600 wi
+th Radeon Graphics [NOT DETECTED] Checking CPU brand... [NOT DETECTED] Checking CPUID hypervisor bit... [DEBUG
+] HYPER_X: Hyper-V is not active [DEBUG] HYPERVISOR_STR: eax: 0 ebx: 0 ecx: 0 edx: 0 [NOT DETECTED] Checking h
+ypervisor str... [DEBUG] CPUID: max hypervisor leaf = 0 [DEBUG] HYPER_X: returned from cache [DEBUG] TIMER: Cu
+rrent CPU base speed -> 3900.01 MHz [DEBUG] TIMER: Processor's true base speed -> 3900 MHz [DEBUG] TIMER: CPU 
+supports invariant TSC [DEBUG] TIMER: RDTSC -> 389, QIT -> 409, Ratio: 20 [DEBUG] TIMER: VMEXIT latency -> 148
+ [NOT DETECTED] Checking timing anomalies... [NOT DETECTED] Checking thread count... [NOT DETECTED] Checking M
+AC addresses... [NOT DETECTED] Checking temperature... [NOT DETECTED] Checking systemd virtualisation... [NOT 
+DETECTED] Checking chassis vendor... [NOT DETECTED] Checking chassis type... [NOT DETECTED] Checking Dockerenv
+... [NOT DETECTED] Checking dmidecode output... [NOT DETECTED] Checking dmesg output... [NOT DETECTED] Checkin
+g hwmon presence... [NOT DETECTED] Checking DLLs... [NOT DETECTED] Checking Wine... [NOT DETECTED] Checking hw
+.model... [NOT DETECTED] Checking processes... [NOT DETECTED] Checking default Linux user/host... [NOT DETECTE
+D] Checking gamarue ransomware technique... [NOT DETECTED] Checking BOCHS CPU techniques... [NOT DETECTED] Che
+cking MacOS hw.memsize... [NOT DETECTED] Checking MacOS registry IO-kit... [NOT DETECTED] Checking IO registry
+ grep... [NOT DETECTED] Checking MacOS SIP... [NOT DETECTED] Checking audio devices... [NOT DETECTED] Checking
+ device handles... [NOT DETECTED] Checking VPC invalid instructions... [NOT DETECTED] Checking SIDT... [NOT DE
+TECTED] Checking SGDT... [NOT DETECTED] Checking SLDT... [NOT DETECTED] Checking SMSW... [NOT DETECTED] Checki
+ng /proc/iomem file... [NOT DETECTED] Checking /proc/ioports file... [NOT DETECTED] Checking /proc/scsi/scsi f
+ile... [ DISABLED ] Skipped VMware dmesg [NOT DETECTED] Checking STR instruction... [NOT DETECTED] Checking VM
+ware IO port backdoor... [NOT DETECTED] Checking mutex strings... [DEBUG] AMD_THREAD_MISMATCH: CPU model = AMD
+ Ryzen 5 5600 with Radeon Graphics [NOT DETECTED] Checking Thread count mismatch... [NOT DETECTED] Checking [r
+emoved]oo directory... [NOT DETECTED] Checking [removed]oo pipe... [NOT DETECTED] Checking Azure Hyper-V... [N
+OT DETECTED] Checking display... [NOT DETECTED] Checking bogus device string... [NOT DETECTED] Checking BlueSt
+acks folders... [DEBUG] CPUID_SIGNATURE: eax = 0 [NOT DETECTED] Checking CPUID signatures... [NOT DETECTED] Ch
+ecking Intel KGT signature... [NOT DETECTED] Checking QEMU virtual DMI directory... [NOT DETECTED] Checking QE
+MU USB... [NOT DETECTED] Checking hypervisor directory (Linux)... [NOT DETECTED] Checking User-mode Linux CPU.
+.. [NOT DETECTED] Checking /dev/kmsg hypervisor message... [NOT DETECTED] Checking VBox kernel module... [NOT 
+DETECTED] Checking /proc/sysinfo... [NOT DETECTED] Checking DMI scan... [NOT DETECTED] Checking SMBIOS VM bit.
+.. [NOT DETECTED] Checking podman file... [NOT DETECTED] Checking WSL string in /proc... [NOT DETECTED] Checki
+ng ANY.RUN driver... [NOT DETECTED] Checking ANY.RUN directory... [NOT DETECTED] Checking driver names... [DEB
+UG] DISK_SERIAL: EMTCE-E150-6509DBC8 [NOT DETECTED] Checking disk serial number... [NOT DETECTED] Checking IVS
+HMEM device... [NOT DETECTED] Checking GPU capabilities... [NOT DETECTED] Checking power capabilities... [NOT 
+DETECTED] Checking QEMU fw_cfg device... [NOT DETECTED] Checking virtual processors... [NOT DETECTED] Checking
+ hypervisor query... [NOT DETECTED] Checking AMD-SEV MSR... [NOT DETECTED] Checking registry emulation... [NOT
+ DETECTED] Checking firmware... [NOT DETECTED] Checking low file access count... [NOT DETECTED] Checking nsjai
+l PID... [NOT DETECTED] Checking PCI vendor/device ID... [DEBUG] ACPI_SIGNATURE: PCIROOT(0)#PCI(0801)#PCI(0000
+) [DEBUG] ACPI_SIGNATURE: ACPI(_SB_)#ACPI(PCI0)#ACPI(EK41)#ACPI(EK00) [DEBUG] ACPI_SIGNATURE: Valid signature 
+-> PCIROOT(0)#PCI(0801)#PCI(0000) [DEBUG] ACPI_SIGNATURE: PCIROOT(0)#PCI(0101)#PCI(0000)#PCI(0000)#PCI(0000) [
+DEBUG] ACPI_SIGNATURE: ACPI(_SB_)#ACPI(PCI0)#ACPI(EK09)#ACPI(EK00)#ACPI(EK00)#ACPI(EK00) [DEBUG] ACPI_SIGNATUR
+E: Valid signature -> PCIROOT(0)#PCI(0101)#PCI(0000)#PCI(0000)#PCI(0000) [NOT DETECTED] Checking ACPI device s
+ignatures... [NOT DETECTED] Checking hypervisor interception... [NOT DETECTED] Checking undefined exceptions..
+. [NOT DETECTED] Checking single step with trap flag... [NOT DETECTED] Checking Dark Byte's hypervisor... [DEB
+UG] BOOT_LOGO: size=123614, flags=1, offset=8, crc=0x95dd273d [NOT DETECTED] Checking boot logo... [NOT DETECT
+ED] Checking system profiler... [NOT DETECTED] Checking kernel objects... [NOT DETECTED] Checking NVRAM... [NO
+T DETECTED] Checking SMBIOS integrity... [NOT DETECTED] Checking EDID... [NOT DETECTED] Checking CPU heuristic
+s... [NOT DETECTED] Checking system timers... [DEBUG] theoretical maximum points: 3860 VM brand: Unknown VM ty
+pe: Unknown VM likeliness: 0% VM confirmation: false VM detections: 0/92 VM hardening: not found ====== CONCLU
+SION: Running on baremetal ====== Press Enter to exit... anyway im using trap the edid to spoof it and the cpu
+id i use the native cpuid thats why i get that threeshold on rdtsc, wht do you guys think?

@@ -1,0 +1,5 @@
+﻿AUTHOR: wdqwdqwdgreg | DATE: 20th September 2026, 01:20 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772859-devirtualizing-eacs-kernel-vm-driver-actually-2-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: what the driver actually does (part 2/3)
+---
+dropping eac.sys into ida and using mcp + claude maxxing over it then sharing the bs the ai has shat out is not a good thing either

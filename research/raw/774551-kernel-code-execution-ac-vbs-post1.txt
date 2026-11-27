@@ -1,0 +1,6 @@
+﻿AUTHOR: sapochka32 | DATE: 30th September 2026, 06:09 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774551-kernel-code-execution-ac-vbs.html
+---
+kernel code execution any AC (msrkit from GitHub + twin brother - https://www.loldrivers.io/drivers/1b...7-735
+62c7d92cd not blacklisted) download source:https://www.unknowncheats.me/forum/d...=file&id=58130 (video faceit
+ test link - https://www.youtube.com/watch?v=0tV26RTA6iw) orig author- Ruriversed

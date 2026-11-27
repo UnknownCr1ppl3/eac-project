@@ -1,0 +1,23 @@
+﻿AUTHOR: FarmXC0de | DATE: 26th September 2026, 01:23 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772571-trigger-fake-pf-memory-readable-voyager.html
+---
+Iâ€™m checking the state of the page. If it is `paged_to_disk`: ```cpp if (source_fault_status == memory_manag
+er:age_fault_status_t:aged_to_disk) { *paged_fault_va = source_va; bytes_copied = -1; break; } ``` I register 
+the page and pass the VA/CR3 of the process. Then I wait until the game process causes a VM-exit and execute `
+original_vmexit` so that the game receives whatever it was requesting. After that, I check that the CPL is 3 (
+user mode), and then I check whether this exception should actually deliver something to the guest OS. I also 
+check `has_idt_vectoring_event`. So, when: ```cpp if (arch::current_guest_cpl() == 3 && !arch::has_pending_eve
+nt() && !arch::has_idt_vectoring_event()) ``` I check whether the CR3 matches. ```cpp void mark_pf_waiting_for
+_page_table_update( std::uint64_t source_va, std::uint64_t cr3) { const auto page_va = source_va & ~0xFFFULL; 
+const auto page_cr3 = normalize_cr3(cr3); pf_page_t* const entry = find_pf_entry(page_va, page_cr3); if (entry
+ != nullptr && entry->state == pf_request_state_t::injected) { entry->state = pf_request_state_t::waiting_for_
+page_table_update; entry->wait_ticks = 0; ++g_waiting_pf_count; } } ``` Then I do: ```cpp if (arch::current_gu
+est_cpl() == 3 && !arch::has_pending_event() && !arch::has_idt_vectoring_event()) { const cr3 post_cr3 = arch:
+:get_guest_cr3(); const std::uint64_t current_cr3 = post_cr3.address_of_page_directory; std::uint64_t source_v
+a = 0; if (current_cr3 != 0 && get_source_va_by_cr3(current_cr3, source_va) && source_va >= 0x10000 && source_
+va < 0x7FFFFFFFFFFFULL) { memory_manager:age_fault_status_t pf_status{}; memory_manager::translate_guest_virtu
+al_address( post_cr3, slat::hyperv_cr3(), { .address = source_va }, nullptr, &pf_status); if (pf_status == mem
+ory_manager:age_fault_status_t:aged_to_disk) { arch::set_guest_cr2(source_va); arch::inject_hw_exception(arch:
+age_fault, 0x4); mark_pf_waiting_for_page_table_update( source_va, current_cr3); } else { try_complete_pf_page
+(source_va, current_cr3); } } } return hv_result; ``` The problem is that **sometimes it works and sometimes i
+t doesnâ€™t**. Iâ€™m trying to understand what Iâ€™m missing here. Could this be related to the timing of the

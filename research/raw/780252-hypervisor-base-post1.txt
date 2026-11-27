@@ -1,0 +1,11 @@
+﻿AUTHOR: AADDPP | DATE: 7th November 2026, 06:44 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/780252-hypervisor-base.html
+---
+credits: @baaz101 totovisor - a type svm / vtx compatible hypervisor https://www.unknowncheats.me/forum/d...=f
+ile&id=59282 issues: - intel ecores dont get accounted for on map, if you got them not in use, then you will h
+ault. - detections here and there. - untested SVM exception fix reqs: - CPU Virtualization ON - Hyper-V OFF - 
+WSL2 / Virtual Machine Platform OFF - VBS / Core Isolation / Memory Integrity OFF - Secure Boot can stay ON - 
+kdmapper or another reloc-aware mapper usage: - map toto-visor.sys with kdmapper, do not use --free - run call
+.exe only notes: - as said in the first line. I didn't make this. Credits to @baaz101 - He wanted me to spread
+ this due to the wrong people getting hands on it. ( per usual for 80% of these real leaks, this was also just
+ made for the memes ) Trinity Moment

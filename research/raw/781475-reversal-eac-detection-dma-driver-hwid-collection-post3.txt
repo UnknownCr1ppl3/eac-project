@@ -1,0 +1,6 @@
+﻿AUTHOR: temp346835 | DATE: 14th November 2026, 10:36 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/781475-reversal-eac-detection-dma-driver-hwid-collection.html
+---
+AFAIK the module is a bytewise backward chained additive stream over the entire 33MB blob. Or at least this wa
+s for the version I've been working on. Wouldn't surprise me if they had different encryption methods for diff
+erent versions

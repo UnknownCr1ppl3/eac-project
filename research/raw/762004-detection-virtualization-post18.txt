@@ -1,0 +1,6 @@
+﻿AUTHOR: imalechskid | DATE: 18th July 2026, 08:00 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+and what if you don't use cpuid for communication? Are you referring to the per core dispatch where the cores 
+are invoking cpuid across a flag while a "leader" core waits for the other cores to complete and the main orch
+estrator interprets the results? don't want to get into specifics

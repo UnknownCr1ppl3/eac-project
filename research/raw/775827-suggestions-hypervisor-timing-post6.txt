@@ -1,0 +1,13 @@
+﻿AUTHOR: abyzzar | DATE: 9th October 2026, 11:45 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+Instead of focusing on timing for intel, I suggest you focus on the tpm. That will be your main challenge. The
+re are many ways for patching the timing anamoly. The most normal way is to cache CPUID, optimize kvm, and las
+tly fix rdtsc timing as synqueue said. But this much isn't enough for some. If you have a simply modified kvm 
+to be have like a minimal setup without any over the top stuff then it will work. The timing would be around 1
+.5-2.1 assuming you're around 11th gen+ 100%. The other way would be to trick it. An offset may be helpful. I 
+have never tried any of that work I'm currently working on the tpm. Edit: And no, there are no other good chec
+ks worth testing than vmaware. The next work is coherency of the msrs, the qemu/devices, and just making sure 
+nothing related to VMs is around in the whole thing. If you don't know when to stop, you'll always have someth
+ing to do. You will one day want to start using x2APIC, Intel PT, Arch LBR, and all that jazz. And if you ever
+ want to test your setup, vgk is a good opp.

@@ -1,0 +1,5 @@
+﻿AUTHOR: alexanderyy | DATE: 20th September 2026, 12:19 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772859-devirtualizing-eacs-kernel-vm-driver-actually-2-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: what the driver actually does (part 2/3)
+---
+AI is stupid here, give it a function you know what is doing with IDA and watch how consistently it will majorly [removed] up and misenterpret stuff when there is obfuscation

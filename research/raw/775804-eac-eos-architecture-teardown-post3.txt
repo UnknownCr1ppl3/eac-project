@@ -1,0 +1,10 @@
+﻿AUTHOR: zamango89 | DATE: 9th October 2026, 03:31 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775804-eac-eos-architecture-teardown.html
+---
+im currently trying to reverse EOS.sys myself. nice to see that it isn't impossible! Your write up is starting
+ to make me think I'm out of my head here though. What version are you working with? I thought this was a norm
+al fact. Its streamed direct from CDN, then stored on your computer for later use. Unless your version resolve
+s at runtime. Im confused on what "Shared Memory" your referring to here. Is this list in order of execution? 
+The way this is listed makes it sound like the driver is already loaded at step 2. But then you state its load
+ed at 4. yeah nvm that will do it edit: If you want a actually good EAC writeup: Inside EAC/EOS driver: hardwa
+re identity collection, kernel telemetry and CPU probes

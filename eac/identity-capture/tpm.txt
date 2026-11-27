@@ -1,0 +1,9 @@
+
+
+TpmPresent : 
+TpmReady   : 
+TpmEnabled : 
+
+
+
+

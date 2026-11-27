@@ -1,0 +1,6 @@
+﻿=== CODE ===
+cd pulzar-hypervisor
+cargo xtask disk linux
+cargo xtask run --os linux
+
+

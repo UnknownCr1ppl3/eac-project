@@ -1,0 +1,15 @@
+﻿AUTHOR: obby1234 | DATE: 13th July 2026, 05:48 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+What do you mean 'this is literally hyper-Rev'? I literally mentioned hyper-reV, Voyager, and Ophion in the or
+iginal post. This it's a comparison of timing check methods and how different architectures handle them. and h
+ow vmaware uses detection differ then eac and other ac's Read the POST. also if i know that hyper-Rev solve th
+is why do i even need to create this thread lol?. the only goal i was creathing this thread to engage other vi
+rtualization researching about this and how to fix the vmexit on both intel amd efficiently. you even creating
+ ur own hypervisor with ai dont be hypocrite please > https://www.unknowncheats.me/forum/4719998-post14.html ,
+ ur visor must be detected from vmaware i literally said this in the post > < Also, TPM boot attestation is un
+related. this post is about virtualization, not boot chain integrity. and this detection post was still detect
+ed in all public hypervisor project i known such as Ophion and others whether is Type 2 type 1 and public kvm 
+patches such as apexkvm also for bypassing this timing check doesnt exists "yet" or im not finding it yet, tha
+ts why i make this threads, that u can call "profound" and "new" since the vmaware latest release is this last
+ week . especially in intel and amd the cpuid handle vmexit differently

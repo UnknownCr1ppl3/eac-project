@@ -1,0 +1,6 @@
+﻿AUTHOR: xSquad | DATE: 14th September 2026, 06:11 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771855-pulzar-hypervisor-type-1-hypervisor-base.html
+---
+Honestly, even if your code uses AI to accelerate coding speed, you did it good already. It doesn't rely on Ru
+st's std library itself. I understand what you mean why it's not using std because I've been using Rust as wel
+l so it's not surprising it's no_std related.

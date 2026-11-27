@@ -1,0 +1,4 @@
+﻿AUTHOR: vasiman | DATE: 2nd November 2026, 01:02 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/779262-writable-cipolicy-page-26200-vbs-dse-bypass-vbs-running.html
+---
+Oh thanks, i've actually found a vulnerable signed driver. It only took a day.

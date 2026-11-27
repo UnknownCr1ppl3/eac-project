@@ -1,0 +1,4 @@
+﻿AUTHOR: xSquad | DATE: 28th September 2026, 09:54 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/773899-eac-eos-usermode-detection-engine-3-3-a.html
+---
+Never ever use VEH for hooking, it can easily get detected.

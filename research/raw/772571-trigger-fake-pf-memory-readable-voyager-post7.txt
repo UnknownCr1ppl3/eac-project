@@ -1,0 +1,8 @@
+﻿AUTHOR: ecco271k | DATE: 9th October 2026, 07:36 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772571-trigger-fake-pf-memory-readable-voyager.html
+---
+if you're using hyper-rev then you're pretty limited unless you decide to reverse hyperv a bit more as the mec
+hanism hvmi uses literally cant work out the box. you can get creative, theres many ways to trigger a page fau
+lt, use a syscall carrier and just call mmprobeandlockpages directly or trigger a fault via an apc, etc. my po
+int being theres many unconventional ways to achieve this. if you still need help just dm me i can share some 
+examples.

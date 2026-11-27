@@ -1,0 +1,115 @@
+﻿AUTHOR: spyhello | DATE: 22nd August 2026, 01:59 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/768408-hiding-overlay-hwnds-via-ept-hook-ntuserbuildhwndlist.html
+---
+Note: Due to the volume of technical detail in this post, I used AI assistance in writing and organizing the c
+ontent. All code and findings are my own. ==================================================== Category: Kerne
+l / Hypervisor Level: Advanced (Kernel driver or Type-1/Type-2 hypervisor required) ==========================
+========================== BEFORE YOU READ -------------------------------------------------------------------
+------------- Fair warning on expectations: the amount of work this requires is significant, and the practical
+ bypass surface it covers is relatively narrow. There are detection layers this doesn't touch, and a determine
+d AC can still catch you through other paths. I'm not presenting this as a complete solution â€” I'm sharing i
+t as research into peeling back one specific detection layer at a time. I've received a lot of help from peopl
+e here over the years, and sharing this is my way of giving something back. If that framing works for you, rea
+d on. One more thing: I'm not a seasoned AC bypass researcher. I picked this up through a lot of trial and err
+or, and the code reflects that. If you spot something inefficient, overcomplicated, or just plain wrong â€” or
+ if you know a cleaner way to accomplish the same thing â€” please say so in the comments. Feedback is appreci
+ated. This is my first post here, so I apologize in advance if the formatting or layout is rough â€” I'm still
+ getting a feel for the editor. ------------------------------------------------------------------------------
+-- BACKGROUND -------------------------------------------------------------------------------- Most overlay de
+tection used by anti-cheat software relies on HWND enumeration: - EnumWindows (user-mode) - NtUserBuildHwndLis
+t (underlying syscall) - Task Manager / Process Explorer "App" tab All of these paths ultimately call NtUserBu
+ildHwndList in win32kfull.sys, which builds an array of HWNDs and writes them to a caller-supplied buffer. If 
+you can intercept the return of this function and remove your target HWND from the array before the caller see
+s it, the window becomes invisible to all enumeration-based detection. This post describes two implementation 
+paths: 1. Kernel driver: SSDT-Shadow hook (with PatchGuard limitations) 2. Type-1/Type-2 hypervisor (EPT hook)
+: the robust production approach I'll share actual source code for the EPT-hook version (which is what I run).
+ Additionally covered: - What this technique actually hides and doesn't hide - Real limitations (Z-order trave
+rsal, GetWindowDisplayAffinity, DWM capture) - Complementary countermeasures ---------------------------------
+----------------------------------------------- PART 1 â€” KERNEL DRIVER APPROACH (SSDT-Shadow hook) ---------
+----------------------------------------------------------------------- NtUserBuildHwndList is a win32k syscal
+l, served via the Shadow SSDT (not the normal SSDT). Hooking it from a kernel driver looks like this conceptua
+lly: PROBLEM: PatchGuard (Kernel Patch Protection) monitors the Shadow SSDT. On Windows 8+, it runs a randomiz
+ed ~10-minute timer; any modification to the SSDT triggers BSOD 0x109 (CRITICAL_STRUCTURE_CORRUPTION). Direct 
+patching is not viable for production use. BYOVD + InfinityHook workaround: InfinityHook uses ETW (Event Traci
+ng for Windows) machinery â€” specifically EtwpDebuggerData â€” to intercept SYSCALL without patching the SSDT
+ itself. Combined with a BYOVD (Bring Your Own Vulnerable Driver) loader, this avoids PatchGuard because the s
+yscall table itself is never modified. Key chain: EtwpDebuggerData â†’ GetCpuClock silo pointer (offset varies
+ by build) â†’ replace with your hook function â†’ called on every SYSCALL in kernel context Win10 19045 offse
+t: EtwpDebuggerData+0x28 â†’ silo[2] (HvlGetQpcBias region) This offset shifts across major builds â€” you nee
+d per-build detection. Even with InfinityHook, the hook function runs in kernel context without the full funct
+ion being patched, so PG scan windows don't catch it. However this still requires a signed/vulnerable driver t
+o load your unsigned code. Bottom line for drivers: viable with InfinityHook+BYOVD, but complex to maintain ac
+ross OS builds. The EPT approach is cleaner. -----------------------------------------------------------------
+--------------- PART 2 â€” EPT HOOK APPROACH (production implementation) -------------------------------------
+------------------------------------------- With a Type-1 or Type-2 hypervisor controlling the EPT (Extended P
+age Tables), you can intercept function execution without touching a single byte of kernel memory that PatchGu
+ard monitors. The kernel code appears unmodified; the CPU executes a different physical page when it fetches i
+nstructions from that VA. ---- 2.1 ARCHITECTURE OVERVIEW ---- Two EPT hooks are installed: Hook 1: fn_page (wi
+n32kfull.sys NtUserBuildHwndList page) Read/write access â†’ original physical page (PG sees unmodified code) 
+Execute access â†’ shadow page (fn_page_shadow) Hook 2: TRACESUP CC page (ntoskrnl.exe) Read/write access â†’ 
+original physical page Execute access â†’ sc_page (our shellcode page) fn_page_shadow layout: [fn_offset] 12-b
+yte absolute JMP stub â†’ entry_kva (in TRACESUP CC cave) [rest of page] original fn_page bytes (exact copy) s
+c_page layout (mirrors ntoskrnl TRACESUP CC cave, RVA=0xA16000): [+0x800] entry shellcode (89 bytes) [+0x880] 
+tramp shellcode (28 bytes) Why use the TRACESUP cave instead of fn_page shadow? The function body of NtUserBui
+ldHwndList spans more than one page. Placing shellcode at high offsets within fn_page shadow (0xD00, 0xE00, et
+c.) meant the function itself eventually executed that code â†’ NULL dereference BSOD. Separating shellcode in
+to an entirely different page eliminates this class of bug entirely. Why TRACESUP specifically? TRACESUP is an
+ ETW support section in ntoskrnl. On Win10 19045 it contains a 256-byte block of CC (INT3) padding at page-off
+set 0x800~0x8FF. This is effectively free space in an already-mapped, executable, kernel page â€” no new alloc
+ations needed on the kernel side. The EPT hook gives us our own physical page behind that VA. ---- 2.2 CALL FL
+OW ---- Normal path: AC calls EnumWindows â†’ NtUserBuildHwndList executes normally Hooked path: 1. CPU fetche
+s NtUserBuildHwndList[0..11] â†’ EPT redirects to shadow page â†’ executes 12B JMP stub â†’ jumps to entry_kva
+ (TRACESUP+0x800 in sc_page) 2. Entry shellcode runs (in kernel context): - PUSH R8 / PUSH RBX / PUSH RDX (sav
+e clobbered regs, 3 pushes) - RCX = GS:[0x188] (current kthread, slot key) - RDX = [RSP+0x50] (prgHwnd VA â€” 
+caller's buffer) - R8 = [RSP+0x58] (pcHwndNeeded VA â€” count pointer) - R9 = hwnd_val (imm64) (our target HWN
+D) - R10 = tramp_kva (where to redirect return) - VMCALL(53) â†’ hypervisor HVC_HWND_ENTRY: * reads [RSP+0x18]
+ = orig_RA (saved by CALL before 3 pushes) * patches [RSP+0x18] = tramp_kva (redirect return address) * stores
+ slot: {kthread, orig_RA, prgHwnd, pcHwndNeeded, hwnd_val} - POP RDX / POP RBX / POP R8 (restore) - replay ori
+ginal 12 bytes (fn prologue) - JMP fn_va+12 (continue function normally) 3. NtUserBuildHwndList executes to co
+mpletion normally. On RET, CPU pops tramp_kva from stack â†’ jumps to tramp shellcode. 4. Tramp shellcode: - P
+USH RAX (save NTSTATUS) - RCX = GS:[0x188] (kthread for slot lookup) - VMCALL(54) â†’ hypervisor HVC_HWND_RETU
+RN: * VMX root reads slot (prgHwnd_pa, pcHwndNeeded_pa, hwnd_val) * translates VAs to PAs via EPT walk * itera
+tes HWND array, removes matches, writes new count * VMCS_GUEST_RSP += 8 (pop the PUSH RAX) * VMCS_GUEST_RIP = 
+orig_RA (return to original caller) * regs->rax = NTSTATUS (pass through) Result: AC sees a clean HWND array w
+ith our window removed. Zero kernel bytes modified. PatchGuard has nothing to scan. ---- 2.3 SOURCE CODE ---- 
+-- hwnd_hook.h ------------------------------------------------------------------ -- hwnd_hook.cpp â€” key sec
+tions ------------------------------------------------- -- Hypervisor side: vmexit handler â€” case 53 / 54 --
+-------------------------------- -----------------------------------------------------------------------------
+--- PART 3 â€” WHAT THIS HIDES (and what it doesn't) ---------------------------------------------------------
+----------------------- HIDDEN: âœ“ EnumWindows â€” goes through NtUserBuildHwndList âœ“ Task Manager "App" ta
+b (NtUserBuildHwndList with specific flags) âœ“ Process Explorer window list âœ“ Any AC that calls NtUserBuild
+HwndList to enumerate top-level windows âœ“ BitBlt / PrintWindow capture â€” blocked by WDA_EXCLUDEFROMCAPTURE
+ (0x11) PARTIALLY MITIGATED / UNVERIFIED: â–³ WGC (Windows.Graphics.Capture API) â€” per MS docs, WDA_EXCLUDEF
+ROMCAPTURE is honored on Win10 2004+. Behavior differs by capture mode: CreateFromWindowId (HWND capture): WDA
+ 0x11 applies. CreateFromMonitor (full-monitor capture): WDA 0x11 renders the window black in the frame, but t
+his has NOT been tested against a real AC using this path. Treat as unverified. PARTIALLY MITIGATED: â–³ DWM c
+omposition-level capture â€” tagWND ExStyle DKOM (WS_EX_TOOLWINDOW) affects some DWM composition paths. Howeve
+r, IDXGIOutputDuplication (Desktop Duplication API) does NOT honor WDA flags or tagWND ExStyle â€” it captures
+ the composed desktop frame directly. An AC using desktop duplication will still see the overlay rendered on s
+creen. Full mitigation requires EPTP-based CR3 separation (not covered here). NOT HIDDEN: âœ— FindWindow / Fin
+dWindowEx (NtUserFindWindowEx): uses a completely separate kernel path â€” internal class hash table or Z-orde
+r chain, not NtUserBuildHwndList. Our hook has zero effect on this path. An AC that calls FindWindowEx with a 
+known class or title pattern will still find the window. Mitigation: randomize the window class name (see Part
+ 4). âœ— Z-order traversal: GetTopWindow(NULL) + GetWindow(h, GW_HWNDNEXT) uses a different kernel path (NtUse
+rGetWindow). Our hook doesn't intercept it. If AC walks Z-order looking for TOPMOST+LAYERED+TRANSPARENT window
+s, it will find ours. Mitigation: NtUserGetWindow EPT hook (not implemented). âœ— GetWindowDisplayAffinity det
+ection: returns WDA_EXCLUDEFROMCAPTURE (0x11) for our window. An AC that enumerates via Z-order and then check
+s affinity flags will see a suspicious value. Mitigation: NtUserGetWindowDisplayAffinity EPT hook (not impleme
+nted). âœ— Kernel direct tagWND walk: driver-level AC walking the kernel's own window lists (spwndNext chain i
+n tagWND objects) bypasses everything. Not common in user-mode AC but possible. âœ— Process visibility: this t
+echnique hides the window, not the process. Combine with separate process hiding (NtQSI EPT hook or DKOM APL u
+nlink). -------------------------------------------------------------------------------- PART 4 â€” COMPLEMENT
+ARY MEASURES -------------------------------------------------------------------------------- 1. Randomize win
+dow class name (mitigates NtUserFindWindowEx pattern matching) NtUserBuildHwndList hook does NOT protect again
+st FindWindowEx â€” it uses a separate kernel path. Class name randomization is required independently. char r
+and_cls[32]; wsprintfA(rand_cls, "Shell_TrayWnd%04X", (GetTickCount() ^ GetCurrentProcessId()) & 0xFFFF); wc.l
+pszClassName = rand_cls; // Without this, FindWindowEx with a known class name finds the window // even when t
+he EPT hook is fully active. 2. tagWND ExStyle DKOM via HV (partial DWM mitigation) DWM reads tagWND directly,
+ not through the normal API path. Patching WS_EX_TOOLWINDOW into the tagWND ExStyle field influences how DWM c
+lassifies the window in certain composition paths (e.g. alt-tab, task switcher thumbnails). It does NOT preven
+t IDXGIOutputDuplication from capturing the rendered frame â€” that path is independent of tagWND. HVC_PATCH_T
+AGWND: walk win32kfull.sys data section for the tagWND, patch ExStyle field in physical memory via the hypervi
+sor. 3. Pre-boot window creation (defeats WH_CBT hook) Some AC installs a global WH_CBT hook to catch window c
+reation events. If your process starts before the AC driver/service (e.g. via Run key at boot), CreateWindowEx
+ fires
+... [truncated, 15291 chars total]

@@ -1,0 +1,1 @@
+Set-Location C:\Users\kian\Desktop\EAC\eac; & 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -z 'C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release\CheatDriver.sys' -y 'C:\Users\kian\Desktop\EAC\refs\CheatDriver\x64\Release' -c 's -a 140000000 L7c000 546f67676c652052415445; q' *> C:\Users\kian\Desktop\EAC\eac\findstr-sys.txt

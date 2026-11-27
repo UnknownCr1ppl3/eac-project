@@ -1,0 +1,90 @@
+﻿=== CODE ===
+void set_up_hyperv_hooks(cr3 hyperv_cr3, virtual_address_t entry_point, UINT64 guest_kernel_cr3)
+{
+    AsmWriteCr3(hyperv_cr3.flags);
+Â 
+    UINT64 hyperv_text_base = find_hyperv_text_base(hyperv_cr3, entry_point);
+    UINT64 hyperv_text_end = find_hyperv_text_end(hyperv_cr3, entry_point);
+    UINT64 hyperv_text_size = hyperv_text_end - hyperv_text_base;
+Â 
+    if (hyperv_text_base == 0)
+        return;
+Â 
+    UINT8* payload_entry_point = NULL;
+    if (payload_get_relocated_entry_point(&payload_entry_point) != EFI_SUCCESS || payload_entry_point == NULL)
+        return;
+Â 
+    CHAR8* code_ref = NULL;
+    UINT8 is_intel = 0;
+Â 
+    EFI_STATUS status = find_bytes(&code_ref, (CHAR8*)hyperv_text_base, hyperv_text_size,
+        "\xE8\x00\x00\x00\x00\x48\x89\x04\x24\xE9", "x????xxxxx");
+Â 
+    if (status == EFI_NOT_FOUND)
+    {
+        status = find_bytes(&code_ref, (CHAR8*)hyperv_text_base, hyperv_text_size,
+            "\xE8\x00\x00\x00\x00\xE9\x00\x00\x00\x00\x74\x0D", "x????x????xx");
+        is_intel = 1;
+    }
+Â 
+    if (status != EFI_SUCCESS)
+        return;
+Â 
+    CHAR8* original_vmexit_handler = (code_ref + 5) + *(INT32*)(code_ref + 1);
+Â 
+    UINT8* payload_detour = NULL;
+    CHAR8* get_vmcb_gadget = NULL;
+Â 
+    if (is_intel == 0)
+    {
+        if (find_bytes(&get_vmcb_gadget, (CHAR8*)hyperv_text_base, hyperv_text_size,
+                "\x65\x48\x8B\x04\x25\x00\x00\x00\x00\x48\x8B\x88\x00\x00\x00\x00\x48\x8B\x81\x00\x00\x00\x00\x48\x8B",
+                "xxxxx????xxx????xxx????xx") != EFI_SUCCESS)
+            return;
+    }
+Â 
+    if (payload_isa_ok(is_intel) == 0)
+        return;
+Â 
+    call_entry(&payload_detour, payload_entry_point, original_vmexit_handler,
+        (UINT64)payload_heap_ranges, payload_heap_range_count, uefi_boot_physical_base_address,
+        uefi_boot_image_size, guest_kernel_cr3, get_vmcb_gadget);
+Â 
+    if (payload_detour == NULL)
+        return;
+Â 
+    CHAR8* code_cave = NULL;
+    if (find_bytes(&code_cave, (CHAR8*)hyperv_text_base, hyperv_text_size,
+            "\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC\xCC", "xxxxxxxxxxxxxxxx") != EFI_SUCCESS)
+        return;
+Â 
+    UINT64 call_page_va = (UINT64)code_ref & ~0xFFFull;
+    UINT64 cave_page_va = (UINT64)code_cave & ~0xFFFull;
+Â 
+    virtual_address_t call_va = { .address = call_page_va };
+    pte_64* call_pte = pte_for(hyperv_cr3, call_va);
+    if (call_pte == NULL)
+        return;
+Â 
+    UINT8* original_call_page = (UINT8*)(call_pte->page_frame_number << 12);
+    UINT8* shadow_call_page = (UINT8*)take_shadow();
+    if (shadow_call_page == NULL)
+        return;
+Â 
+    mm_copy_memory(shadow_call_page, original_call_page, 0x1000);
+Â 
+    if (bake_hook(&hv_vmexit_hook_data, code_cave, payload_detour) != EFI_SUCCESS)
+        return;
+Â 
+    UINT32 new_call_rva = (UINT32)(code_cave - (code_ref + 5));
+    UINT64 call_offset = (UINT64)code_ref & 0xFFF;
+    mm_copy_memory(shadow_call_page + call_offset + 1, &new_call_rva, sizeof(new_call_rva));
+Â 
+    if (cave_page_va == call_page_
+... [truncated, 3910 chars total]
+
+=== CODE ===
+.rdata:FFFFF800000036F8                 dq offset loc_FFFFF8000028F930
+.rdata:FFFFF80000003700                 dq 80000000100F5h, 3F00080000h
+
+

@@ -1,0 +1,5 @@
+﻿AUTHOR: bluewindow | DATE: 30th September 2026, 06:42 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774531-windows-11-26h2-ring-0-anti-cheat.html
+---
+You can pull any MS bin off winbindex, and I don't know why you'd manually update offsets for each windows rel
+ease but you do you

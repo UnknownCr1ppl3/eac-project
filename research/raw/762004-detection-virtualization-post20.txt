@@ -1,0 +1,6 @@
+﻿AUTHOR: imalechskid | DATE: 19th July 2026, 04:44 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/762004-detection-virtualization.html
+---
+I was alluding to the baseline addition of hyperRev's cpuid vmexit handling. Removing CPUID as communication w
+ill remove that extra delay from hyperv's cpuid exit as you've pointed out the per core leader is something i'
+m still trying to figure out, seems fairly difficult to fake the timings for this check.

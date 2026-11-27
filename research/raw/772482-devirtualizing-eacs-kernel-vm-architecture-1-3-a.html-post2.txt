@@ -1,0 +1,5 @@
+﻿AUTHOR: manicud | DATE: 17th September 2026, 12:11 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772482-devirtualizing-eacs-kernel-vm-architecture-1-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: the architecture (part 1/3)
+---
+Good post ChatGPT

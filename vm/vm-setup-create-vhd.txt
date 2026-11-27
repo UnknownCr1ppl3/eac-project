@@ -1,0 +1,4 @@
+create vdisk file="C:\Users\kian\Desktop\EAC\vm\hvtest-os.vhd" maximum=65536 type=expandable
+select vdisk file="C:\Users\kian\Desktop\EAC\vm\hvtest-os.vhd"
+attach vdisk
+exit

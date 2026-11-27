@@ -1,0 +1,7 @@
+﻿AUTHOR: rhaym | DATE: 15th September 2026, 06:01 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+Moderator note (rhaym) This is meant for research use only; not execution. File ApprovedSHA256: 4ad6071c7a35e6
+fa47fb03a0e612abb00bf4363f7d72dfe9c4abdb282733d26b - eos.zipSHA256: 020d5da6b881408ced33be09b92dc45e12e641b8b3
+c91f3a327429e5027fef74 - eos.sysInterested in how we analyze files? Click here to find out. Download: https://
+www.unknowncheats.me/forum/d...=file&id=57683 Thanks for sharing!

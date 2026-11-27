@@ -1,0 +1,5 @@
+﻿AUTHOR: SecretPaster | DATE: 17th September 2026, 07:19 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772482-devirtualizing-eacs-kernel-vm-architecture-1-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: the architecture (part 1/3)
+---
+Did you try to get an LLM to help you devirt stuff and why did you not use it more? What was it stuck on?

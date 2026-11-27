@@ -1,0 +1,38 @@
+﻿AUTHOR: vasiman | DATE: 30th October 2026, 09:48 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/779262-writable-cipolicy-page-26200-vbs-dse-bypass-vbs-running.html
+---
+Hi, Long post, but I'd rather over-supply than get "works for me". I'm not asking for driver names - I can fin
+d those. I'm asking whether this specific wall is passable, or whether I'm wrong about where the wall is. --- 
+Environment --- Windows 11 26200.9711 x64 Secure Boot : ON VBS : Running (HypervisorPresent = True) HVCI : OFF
+ MS vuln blocklist : ON DSE : enforcing Goal: load our own unsigned WDM driver as a real service (not a mapper
+). Path chosen: BYOVD -> flip the DSE flag in ci.dll -> start the service -> restore the flag -> unload the cr
+owbar. --- What already works --- 1. An unlisted signed driver that loads with SB ON and the blocklist ON. Giv
+es arbitrary kernel VA read + 8-byte write. 2. A second signed driver that exposes a read-CR primitive, so I g
+et CR3 directly - no scanning, no brute force. 3. A third signed driver that does physical read via MmCopyMemo
+ry. Reads work everywhere, including page tables. 4. The full chain is proven on a VM (SB off, DSE on, blockli
+st ON): zero the flag -> our driver loads -> flag restored -> crowbar removed. --- Target --- ci.dll base + 0x
+52000, the CiPolicy section. +0x04 : the DSE flag. VM = 0x6 (0 disables). Host = 0x4006. +0x0C : 0x8004, used 
+as a sanity marker. Walked it properly rather than guessing: PML4 -> PDPT -> PD -> PT, PTE is 8900000138e20121
+ (rw=0), PA 0x138e20000, page reads: 00000000 00004006 00000000 00008004 00000c00 So the address and the page 
+are definitely right. --- The walls, in order --- 1. Plain store to the VA -> 0xBE ATTEMPTED_WRITE_TO_READONLY
+_MEMORY, faulting IP inside the crowbar. 2. Clear CR0.WP through another signed driver, then store -> 0x3B STA
+TUS_PRIVILEGED_INSTRUCTION at the "mov cr0, rax" itself. Under VBS, CR0.WP appears to be a fixed bit. 3. Map t
+he page physically and write it (MmMapIoSpaceEx, non-cached) -> 0x3B STATUS_ACCESS_VIOLATION inside the mappin
+g path. The identical call on PA 0x1000 succeeds; on this page it faults. MmCopyMemory read of the same PA wor
+ks fine. 4. MmMapIoSpace(MmNonCached) on already-cached RAM -> error 31. I scanned 60 signed samples for MmMap
+IoSpace(MmCached); none of them does it. 5. PML4 self-map scan to find a writable alias -> hangs the driver. A
+bandoned. --- What I think is happening --- HVCI is off, so PTE edits ought to be allowed. But the page is rea
+d-only AND the write-mapping faults, while a physical read of the same PA succeeds. That smells like second-le
+vel (EPT) protection rather than just the PTE - reads go through because MmCopyMemory never creates a write ma
+pping. If that's right, the fix isn't another write primitive, it's a different target. Which is what I want t
+o ask about. --- Questions --- 1. Has anyone actually loaded an unsigned driver on 26200 with Secure Boot ON a
+nd VBS running? If yes, what class of primitive? 2. Is ci+0x52004 even the right target on this build? Is ther
+e a writable alias of the DSE flag elsewhere (g_CiOptions-style), or a different variable that turns DSE off w
+ithout touching a read-only page? I'd much rather hit a writable page than fight EPT. 3. Is there a signed dri
+ver with an MDL path on a caller-supplied VA - IoAllocateMdl -> MmBuildMdlForNonPagedPool -> MmProtectMdlSyste
+mAddress - where the IOCTL then does the copy? That would fix this in one call. I found one candidate with exa
+ctly that sequence, but the helper is only reachable from an internal firmware-parsing path, never from an IOC
+TL. Is that generally true of that family, or did I just pick a bad sample? 4. Under VBS with HVCI off, is CR0
+.WP genuinely fixed, or is there a driver- level way to clear it? I've only seen the privileged-instruction fa
+ult. 5. Anything I'm missing entirely? If the accepted answer is "you don't patch ci.dll on 26200, you do X in
+stead", I'd rather hear that now.

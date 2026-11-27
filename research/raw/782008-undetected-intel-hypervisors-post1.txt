@@ -1,0 +1,6 @@
+﻿AUTHOR: saramagex | DATE: 17th November 2026, 02:12 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/782008-undetected-intel-hypervisors.html
+---
+Hello, I've been wanting to write an intel vt-x hypervisor for awhile but seem to realize that it is insanely 
+hard to get past detections contrary to amd svm, could anybody help me or point me in the right direction. All
+ help is appreciated.

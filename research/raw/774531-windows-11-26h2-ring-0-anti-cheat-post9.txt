@@ -1,0 +1,5 @@
+﻿AUTHOR: xSquad | DATE: 30th September 2026, 06:47 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774531-windows-11-26h2-ring-0-anti-cheat.html
+---
+I most likely wanted to know what they changed as well, for example their functions, by digging/reversing it t
+hrough Ghidra

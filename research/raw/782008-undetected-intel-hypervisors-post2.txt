@@ -1,0 +1,7 @@
+﻿AUTHOR: lukiuz0x | DATE: 18th November 2026, 05:54 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/782008-undetected-intel-hypervisors.html
+---
+Yes, it's possible people do it, but Intel leaves far more readable state than SVM. Read shadow the VMX MSRs (
+0x480â€“0x48F, 0x3A, 0x485/486) and CR4.VMXE, or you're caught immediately. Boot bare metal from UEFI instead 
+of running as a guest under Windows, keep exits rare with TSC offsetting, and clear the CPUID hypervisor bit. 
+U can Test with hvdetecc not after.

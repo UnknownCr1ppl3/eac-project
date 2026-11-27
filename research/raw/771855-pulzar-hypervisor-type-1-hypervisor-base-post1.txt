@@ -1,0 +1,43 @@
+﻿AUTHOR: qwnd1 | DATE: 13th September 2026, 03:04 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771855-pulzar-hypervisor-type-1-hypervisor-base.html
+---
+pulzar-hypervisor Download link: https://www.unknowncheats.me/forum/d...=file&id=57685 pulzar is a type-1 hype
+rvisor for x86-64 written in no_std Rust. It boots as a UEFI application, takes over the machine before any OS
+ loads, and runs the firmware, then Windows or Linux, as a guest on top of SVM. I built it to be a clean and c
+omplete base that people can build their own hypervisor on, and it's MIT licensed. pulzar also fully spoofs th
+e NVMe disk serials for both the namespaces and controller. It serves solely as an clean base for your own typ
+e-1 hypervisor. On top of that, pulzar consists of a full microkernel with support for IPIs, ACPI, PCIe, etc. 
+How it boots Firmware starts the loader. The loader snapshots the firmware state, reserves a 64 MiB chunk of p
+hysical memory, maps the hypervisor image at a randomized address in the high half (KASLR, guarded stacks), an
+d jumps to it. The hypervisor then re-enters the firmware snapshot as its first guest through a two page porta
+l that starts the OS boot manager inside the guest and wraps ExitBootServices. When the OS calls it, the remai
+ning cores join the guest. They sit held like processors still in reset until the OS releases them with a star
+tup message, and they can be held again if the OS resets them later. Everything else is passed through to the 
+real hardware. Real devices, real timers, the guest keeps firmware's own page tables. Two things are handled b
+y the hypervisor itself: the local APIC and the NVMe identify path. The APIC is fully emulated, x2APIC include
+d, both faces, with AVIC acceleration where the CPU supports it, because a guest that reached the real one cou
+ld mask or ack host interrupts. Concealment MSRs that would contradict that (EFER and friends) are answered co
+nsistently MTRRs are virtualized from a copy, guest writes never reach the real registers Nested paging for al
+l guest memory, and after the handoff the entire hypervisor reads as a zero page from inside the guest NVMe id
+entity spoofing at the hardware level The NVMe controller is interposed by the hypervisor, below the guest. Ad
+min identify commands, the ones that return serial number, model, firmware revision and namespace IDs, are ans
+wered by the hypervisor instead of the drive. Every identifying field goes through a keyed, format preserving 
+transform: digits stay digits, hex letters stay hex letters in the same case, separators stay where they were.
+ The 16 byte per machine seed keeps the output stable across boots and cores, so the OS sees the same replacem
+ent serial every time, with no link back to the real one. The data path is never touched: reads go straight to
+ hardware, and a doorbell write costs a single exit forwarded with no locks and no allocations. Anything runni
+ng inside the guest, kernel or usermode, reads the spoofed identity from its very first identify command. If t
+he driver ever loses its place it fails open and passes the response through, since a guest that boots matters
+ more than one field. Change the seed within the config to change your disk serials again. Caveat: this covers
+ NVMe controllers. SATA/AHCI is on the roadmap. Code quality All no_std on a pinned nightly, workspace wide cl
+ippy:edantic at zero warnings Safe Rust everywhere except a few small low level modules, every unsafe block ca
+rries a SAFETY comment and the lints enforce it mechanically SVM structures have their layouts asserted at com
+pile time, so a wrong field offset is a build error instead of a weird crash three layers later The library cr
+ates are target agnostic, their unit tests run natively on your dev machine, no VM needed Running it There's a
+n xtask that builds both images, stages the ESP, provisions Debian, CachyOS or Windows disks, and boots the wh
+ole thing in QEMU with KVM: AMD processors only for now, there's no VT-x support. There's also a versioned VMM
+CALL hypercall interface that answers from ring 3, plus a small tool that dumps the vlapic state from inside t
+he guest with no driver, which is handy for debugging. Disclaimer This is a base. It is not undetected, and I'
+m not claiming any status against any anti-cheat. Nothing has been run against EAC, BattlEye or similar. NPT h
+iding is in, but timings, nested virtualization, Intel support and further device shadowing (xHCI, NICs) are o
+pen work. Do your own testing before putting anything on a real account.

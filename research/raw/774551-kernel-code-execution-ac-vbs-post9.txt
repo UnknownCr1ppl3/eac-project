@@ -1,0 +1,6 @@
+﻿AUTHOR: sapochka32 | DATE: 2nd October 2026, 04:23 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774551-kernel-code-execution-ac-vbs.html
+---
+This project uses a ROP chain that disables SMAP and SMEP at the end. If you find a way to do without this and
+ find a vulnerable driver (a sibling of amdtools with a different certificate and without a patch, and there a
+re many of them), it will be useful.

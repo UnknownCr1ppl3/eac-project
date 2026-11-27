@@ -1,0 +1,23 @@
+<!-- WindowsKernelModeDriver10.0 toolset targets for VS2026 (v180):
+     chains the MSVC v145 build machinery and layers the WDK driver
+     targets on top, mirroring how the WDK's own VS integration does it. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildThisFileDirectory)ImportBefore\*.targets" Condition="Exists('$(MSBuildThisFileDirectory)ImportBefore')" />
+
+  <Target Name="WdkToolsetDiagnostics">
+    <Message Text="DIAG WindowsSdkDir=[$(WindowsSdkDir)] WDKContentRoot=[$(WDKContentRoot)] WDKBuildFolder=[$(WDKBuildFolder)] VSVersion=[$(VisualStudioVersion)]"/>
+    <WriteLinesToFile File="C:\Users\kian\Desktop\EAC\eac\wdk-diag.txt" Lines="WindowsSdkDir=[$(WindowsSdkDir)]|WDKContentRoot=[$(WDKContentRoot)]|WDKBuildFolder=[$(WDKBuildFolder)]|VSVersion=[$(VisualStudioVersion)]|TaskDll=[$(WDKContentRoot)build\$(WDKBuildFolder)\bin\Microsoft.DriverKit.Build.Tasks.$(VisualStudioVersion).dll]" Overwrite="true"/>
+  </Target>
+
+  <Target Name="BeforeBuild">
+    <Message Text="DIAG-BUILD WDKContentRoot=[$(WDKContentRoot)] WDKBuildFolder=[$(WDKBuildFolder)]"/>
+  </Target>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.CppCommon.targets" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.WindowsSDK.targets" />
+
+  <Import Project="$(WindowsSdkDir)build\$(WindowsTargetPlatformVersion)\WindowsDriver.Common.targets" Condition="Exists('$(WindowsSdkDir)build\$(WindowsTargetPlatformVersion)\WindowsDriver.Common.targets')"/>
+  <Import Project="$(WindowsSdkDir)build\$(WindowsTargetPlatformVersion)\WindowsDriver.KernelMode.targets" Condition="Exists('$(WindowsSdkDir)build\$(WindowsTargetPlatformVersion)\WindowsDriver.KernelMode.targets')"/>
+
+  <Import Project="$(MSBuildThisFileDirectory)ImportAfter\*.targets" Condition="Exists('$(MSBuildThisFileDirectory)ImportAfter')" />
+</Project>

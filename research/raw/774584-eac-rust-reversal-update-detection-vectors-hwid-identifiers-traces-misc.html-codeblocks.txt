@@ -1,0 +1,22 @@
+﻿=== CODE ===
+| Identifier | Source | Spoof Method |
+|-----------|--------|-------------|
+| SMBIOS UUID | Type 1 System Info | Firmware table hook |
+| System Serial | Type 1 System Info | Firmware table hook |
+| Board Serial | Type 2 Baseboard | Firmware table hook |
+| Enclosure Serial | Type 3 Enclosure | Firmware table hook |
+| Memory Serial | Type 17 (per-DIMM) | Firmware table hook |
+| Processor ID | Type 4 / CPUID Leaf 1 | HV CPUID intercept |
+| Processor Brand | CPUID 0x80000002-4 | HV CPUID intercept |
+| MBR Disk Signature | MBR sector 0, offset 0x1B8 | Write MBR / IOCTL hook |
+| SCSI LUN | SCSI inquiry | Storage miniport filter |
+| Disk Serial | SCSI inquiry / SMART | Storage miniport filter |
+| Partition Index | Partition table | Partition metadata mod |
+| MAC Address | NDIS permanent address | NDIS LWF filter |
+| IPv4 Address | Adapter config | Adapter reconfig (weak ID) |
+| TPM Endorsement Key | Tbsi_Context_Create | No software spoof |
+| TPM PCR Values | TCG 2.0 event log | Hardware-sealed |
+| PCI Device IDs | Port 0xCF8/0xCFC | Config space spoof |
+| CPUID Vendor | Leaf 0x0 | HV passthrough |
+| CPUID Features | Leaves 0x1, 0x7 | HV passthrough |
+

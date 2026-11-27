@@ -1,0 +1,5 @@
+﻿AUTHOR: synqueue | DATE: 2nd October 2026, 02:46 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774584-eac-rust-reversal-update-detection-vectors-hwid-identifiers-traces-misc.html
+TITLE: [Information] EAC Rust Reversal (Latest Update) | Detection Vectors, HWID Identifiers, Traces, Misc
+---
+yeah ive found some abliterated chinese models but they are api only and poorly priced, i have had resounding success with glm 5.3 and find that refusals are basically non-existant even before a jb / abliteration, and a jb closes out those last ones, so imo i dont think abliteration is worth rn, unless you are repeatedly getting banned for jbing, which from my experience is very rare even by western labs yeah there are some public ones by mr spiritual spell that i had to slightly mess around with for 4.7 and 4.8, but i think the base eni should work for 4.7 if you check the eni megathread. and yeah glm kimi qwen etc can all be oneshot trivially

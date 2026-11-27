@@ -1,0 +1,5 @@
+﻿AUTHOR: lolz5465az | DATE: 15th September 2026, 07:49 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+very beautiful post, nice job using the tool like it was intended! curious, i dont get half of these in my vm 
+im working on for eac reversal, can i ask what did you modify? alot of really nice info here though, good job

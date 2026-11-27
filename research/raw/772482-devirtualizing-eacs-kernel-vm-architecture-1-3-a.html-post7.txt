@@ -1,0 +1,5 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 17th September 2026, 08:26 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772482-devirtualizing-eacs-kernel-vm-architecture-1-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: the architecture (part 1/3)
+---
+i did use it for some basic research, but it got stuck on the lifting itself. so i had to do most of it by hand. it was effective for boilerplate tasks tho, but i wouldn't say it did all the work

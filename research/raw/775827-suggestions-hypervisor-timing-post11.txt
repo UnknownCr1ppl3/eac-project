@@ -1,0 +1,5 @@
+﻿AUTHOR: Mevasik | DATE: 11th October 2026, 12:27 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+It is simply impossible to fully compensate for timings on intel unless you suspend the entire CPU for the dur
+ation of VMEXIT execution.

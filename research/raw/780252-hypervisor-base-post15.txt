@@ -1,0 +1,4 @@
+﻿AUTHOR: 0Jwshua | DATE: 15th November 2026, 08:56 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/780252-hypervisor-base.html
+---
+@New6Man, Yes for both. SVM = AMD VT-x = Intel

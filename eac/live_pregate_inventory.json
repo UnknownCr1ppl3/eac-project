@@ -1,0 +1,77 @@
+{
+ "apis": {
+  "NtQueryWnfStateData": 5688,
+  "NtCreateFile": 1211,
+  "NtDelayExecution": 1211,
+  "NtOpenSection": 380,
+  "NtQueryAttributesFile": 376,
+  "NtAllocateVirtualMemory": 76,
+  "NtClose": 48,
+  "NtTraceControl": 48,
+  "ZwOpenKey": 40,
+  "NtQuerySystemInformation": 28,
+  "NtSetInformationWorkerFactory": 28,
+  "NtOpenThreadToken": 24,
+  "NtCreateWaitCompletionPacket": 20,
+  "NtSetEvent": 20,
+  "NtCreateEvent": 16,
+  "NtQueryInformationProcess": 16,
+  "NtQueryVirtualMemory": 16,
+  "ZwQueryValueKey": 16,
+  "NtAllocateVirtualMemoryEx": 16,
+  "NtCreateTimer2": 16,
+  "RtlWriteRegistryValue": 16,
+  "NtCreateSection": 12,
+  "NtMapViewOfSection": 12,
+  "NtApphelpCacheControl": 12,
+  "NtSetInformationVirtualMemory": 12,
+  "NtQueryVolumeInformationFile": 12,
+  "NtQuerySecurityAttributesToken": 8,
+  "NtQuerySystemInformationEx": 8,
+  "NtCreateIoCompletion": 8,
+  "NtCreateWorkerFactory": 8,
+  "NtOpenFile": 8,
+  "NtQueryPerformanceCounter": 8,
+  "NtSetInformationProcess": 8,
+  "NtOpenDirectoryObject": 4,
+  "NtOpenSymbolicLinkObject": 4,
+  "NtQuerySymbolicLinkObject": 4,
+  "NtConnectPort": 4,
+  "NtSetTimer2": 4,
+  "NtTestAlert": 4,
+  "NtContinue": 4,
+  "ZwFlushKey": 4,
+  "__C_specific_handler": 4,
+  "RtlDeleteRegistryValue": 4
+ },
+ "registry_keys": {
+  "software/wow6432node/easyanticheat_eos": 28,
+  "system/currentcontrolset/control/session manager": 24,
+  "system/currentcontrolset/control/session manager/segment heap": 8,
+  "system/currentcontrolset/control/stateseparation/redirectionmap/keys": 4,
+  "system/currentcontrolset/control/safeboot/option": 4,
+  "system/currentcontrolset/control/srp/gp/dll": 4,
+  "software/policies/microsoft/windows/safer/codeidentifiers": 4,
+  "system/currentcontrolset/control/filesystem": 4
+ },
+ "files": {
+  "easyanticheat_eos": 1211,
+  "c:/windows/system32/kernelbase.dll": 376,
+  "c:/windows/system32/kernel32.dll": 8
+ },
+ "sysinfo_classes": {
+  "SystemBasicInformation": 24,
+  "SystemNumaProcessorMap": 4
+ },
+ "cpuid_leaves": [
+  "0",
+  "1",
+  "7"
+ ],
+ "msr_reads": {
+  "C0000080": 16
+ },
+ "msr_writes": {
+  "C0000080": 16
+ }
+}

@@ -1,0 +1,5 @@
+﻿AUTHOR: FUSEdev | DATE: 15th September 2026, 08:04 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772181-inside-eac-eos-driver-hardware-identity-collection-kernel-telemetry-cpu-probes.html
+---
+ohhh, so there isnt any way to get the logs, right? except if we do the modification exactly as you did, right
+?

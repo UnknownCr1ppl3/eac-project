@@ -1,0 +1,6 @@
+﻿AUTHOR: Mevasik | DATE: 12th September 2026, 12:06 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/771520-hypervisor-based-cheat-stalling-neccesary-threads.html
+---
+you are doing something complicated inside the host when reading. On my hypervisor, reading a million records 
+takes about 200-300 ms. That is, about 250 nanoseconds per read. 'The problem is that when I intercept vmexit 
+for a read, it causes lag.' - btw you can do guest->host communication thru cpuid or idk what you mean

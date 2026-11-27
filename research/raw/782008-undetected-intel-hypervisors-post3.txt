@@ -1,0 +1,5 @@
+﻿AUTHOR: ecco271k | DATE: Yesterday, 11:23 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/782008-undetected-intel-hypervisors.html
+---
+no unfortunately only svm hypervisors are undetected, you're gonna have to take this up with intel's vt-x depa
+rtment as i don't make the rules sorry

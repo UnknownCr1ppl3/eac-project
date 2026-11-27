@@ -1,0 +1,72 @@
+# --- heavy / regenerated content ---
+# reference clones (re-downloadable upstreams; CheatDriver is absorbed as
+# plain files - its .git was renamed to .git.bak)
+refs/*
+!refs/CheatDriver/
+refs/CheatDriver/.git.bak/
+
+# research corpora and RE artifacts (multi-GB binaries)
+kevlar/
+ghidra-projects/
+unknowncheats-mcp/
+.qoder/
+
+# VM disk images and snapshots
+*.vhd
+*.vdi
+*.vbox
+*.vbox-prev
+*.iso
+*.ova
+*.qcow2
+vm/**/*.vdi
+
+# build outputs (rebuildable from source)
+**/x64/
+**/.vs/
+**/build282/
+*.obj
+*.lib
+*.pdb
+*.ipdb
+*.iobj
+*.exp
+*.tlog
+*.lastbuildstate
+*.idb
+*.sys
+*.exe
+*.dll
+*.efi
+
+# logs, dumps, crash artifacts
+*.log
+*.dmp
+*.dump
+MEMORY.DMP
+*.dmp.gz
+eac/esp-live.log*
+eac/run*.log
+eac/post-reboot-verify*.log
+eac/launch-when-back.log
+eac/controlled-load.log
+dump/
+
+# stale VMAware builds
+vm/vmaware-src/VMAware-main/build282/
+
+# misc local state
+*.tmp
+Thumbs.db
+desktop.ini
+# EAC binary reverse-engineering corpus (multi-GB third-party binaries;
+# the analysis docs/scripts are what matters)
+*.bin
+*.eac
+eac/eosbin/
+eac/cdn_modules/
+blobdump*
+eos_image_*.bin
+live_image_*.bin
+p2*.bin
+eac/uc-downloads/

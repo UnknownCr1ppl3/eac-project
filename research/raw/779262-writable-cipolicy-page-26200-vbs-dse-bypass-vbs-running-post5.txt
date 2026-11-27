@@ -1,0 +1,7 @@
+﻿AUTHOR: rhaym | DATE: 31st October 2026, 04:18 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/779262-writable-cipolicy-page-26200-vbs-dse-bypass-vbs-running.html
+---
+A 20 pages sized and ai generated novel just to say: Only then I would really understand your problem quickly 
+and tell you to instead of messing with the DSE flag, trace the driver loading procedure when DSE is on, find 
+the CiCallbacks that get involved when you try to load a kernel driver and patch them to return with a success
+ status.

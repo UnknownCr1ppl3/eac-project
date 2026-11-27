@@ -1,0 +1,7 @@
+﻿AUTHOR: wdqwdqwdgreg | DATE: 22nd October 2026, 03:10 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/776798-rust-eac-bypass.html
+---
+exactly this, the main reason we released it, was to get whoever using this waved like he said above, its a po
+c not a ready to compile src reading the poc will explain in detail how everything works (math etc is already 
+done for u and vuln is) so all you have to do is create a new project and impl it yourself skid proof maxxing!
+

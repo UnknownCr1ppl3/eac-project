@@ -1,0 +1,7 @@
+﻿AUTHOR: Denj1 | DATE: 10th October 2026, 08:12 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+just a question, HvCallReadSystemMemory is a named that you created to it or what? i researched and this doesn
+t exist or its another name, but i didnt found even this index of the hypercall sooo..., and on my .pdb of hvi
+x64.exe this doesnt exist too, and if this really exists it should exist on hvix64 too maybe, except HvCallCol
+lectLivedump

@@ -1,0 +1,4 @@
+﻿AUTHOR: peyyix | DATE: 9th October 2026, 07:37 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775827-suggestions-hypervisor-timing.html
+---
+Do you know any different then wmawares detection factors for hypervisor that i can test ?

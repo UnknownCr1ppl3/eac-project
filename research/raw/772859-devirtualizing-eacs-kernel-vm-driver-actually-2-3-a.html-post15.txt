@@ -1,0 +1,5 @@
+﻿AUTHOR: ehrkgjzehyfgghy | DATE: 20th September 2026, 09:47 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/772859-devirtualizing-eacs-kernel-vm-driver-actually-2-3-a.html
+TITLE: [Release] Devirtualizing EAC's kernel VM: what the driver actually does (part 2/3)
+---
+correct, i did use ai to write this post, it also helped me do most of the deobfuscation. but i did most of the research and lifting myself. Besides, I don't really understand the hate on AI since it's litterally speeding up my work. I did this in a week. without it it would have taken me months. but please don't just give credit to AI, there are real humans behind all that work. AI did NOT do everything for me. I'm just sharing what i found on EAC, that's it

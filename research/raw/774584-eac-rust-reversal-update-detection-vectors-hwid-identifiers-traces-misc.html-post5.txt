@@ -1,0 +1,5 @@
+﻿AUTHOR: HX73D | DATE: 30th September 2026, 09:36 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774584-eac-rust-reversal-update-detection-vectors-hwid-identifiers-traces-misc.html
+TITLE: [Information] EAC Rust Reversal (Latest Update) | Detection Vectors, HWID Identifiers, Traces, Misc
+---
+File ApprovedSHA256: 70bc16a1be3f8cdd67c4a3fb9fba3375fffc846213cf9dd1008d8535ed869f38 - pilott.zipInterested in how we analyze files? Click here to find out. Download: https://www.unknowncheats.me/forum/d...=file&id=58137 Thanks for sharing!

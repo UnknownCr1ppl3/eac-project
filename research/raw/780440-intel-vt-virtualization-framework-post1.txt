@@ -1,0 +1,8 @@
+﻿AUTHOR: CheatNotguilty | DATE: 9th November 2026, 03:54 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/780440-intel-vt-virtualization-framework.html
+---
+Fully GUST-ifiedï¼šSupports hyper-threading multi-core processors Compatible with Intel CET technology Memory 
+virtualizationï¼ˆEPTï¼‰ It has been tested and accepted on the physical machine. The system is Windows 10 22h2
+. Theoretically, Windows 11 can also be run on it. The physical memory layout of Windows 10 is quite strange. 
+EPT must map the 256GB and 511GB areas of physical memory. This is precisely the reason why many On the Intern
+et memory virtualization frameworks fail to function properly.

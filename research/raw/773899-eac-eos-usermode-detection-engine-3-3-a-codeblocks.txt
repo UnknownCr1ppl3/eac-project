@@ -1,0 +1,67 @@
+﻿=== CODE ===
+Cell array    0x25807360000 +0x295000   ~2,130 threaded operand-staging
+                                        cells = the detection program
+VM core blob  0x258076f1000 +0x153A000  vmenter/vmexit, corridors,
+                                        420 classified handlers, crypto
+                                        pages, helpers, MBA bodies
+RW VM state   0x2580766d000 +0x75000    hash tables, descriptor arrays
+Record arena  0x258091e0000+            check registry, detection records,
+                                        violation reason table
+Stub pages    0x25847180000+            123 API trampolines, 50 crypto
+                                        helper pages, 82 trap sites
+
+=== CODE ===
+ZwCreateThreadEx           hidden worker spawn, start routine inside
+                           the VM blob
+ZwQueryInformationProcess  anti-debug probing
+ZwDeviceIoControlFile      -> driver, code 0xE06B (output-only query)
+ZwWaitForSingleObject / ZwSetEvent / ZwCreateEvent / ZwClearEvent
+ZwProtectVirtualMemory / ZwFreeVirtualMemory / ZwDelayExecution
+
+=== CODE ===
+NtProtectVirtualMemory x8    NtQueryVirtualMemory x5
+NtQueryInformationProcess    NtSetInformationThread
+DeviceIoControl              OpenProcess / CreateFileW
+NtOpenKey / NtEnumerateValueKey
+X64DBG.EXE x4  FRIDA.EXE x3  DNSPY.EXE  SQUALR.EXE
+INPOUTX64.SYS x3  NTIOLIB.SYS x2  MHYPROT2.SYS x2
+
+=== CODE ===
+RegisterPeer / UnregisterPeer        peer tracking
+ProtectMessage / UnprotectMessage    encrypt+sign AC traffic
+ReceiveMessageFromServer             backend commands
+AddNotifyClientIntegrityViolated     game callback on violation
+AddNotifyClientActionRequired        server-ordered kick/ban
+GetModuleBuildId / AddExternalIntegrityCatalog / PollStatus
+
+=== CODE ===
+bootstrapper  -> downloads modules per-product, validates certs,
+                 drops driver through EOSBin
+service       -> handle audit, TPM attestation, telemetry upload,
+                 WER watch, cert validation
+driver        -> polling auditor: census + integrity + input-stack
+                 watch; OBJ_KERNEL_HANDLE self-stealth; no callbacks,
+                 no handle stripping, no static IOCTL surface
+game module   -> ~50 timed checks as threaded-cell programs, raw
+                 syscalls, hashed API vocabulary, name dictionaries,
+                 sealed catalogue, hooked input/APC/exception paths
+backend       -> reason codes -> client-side strings; positional
+                 replay -> server-side statistics; ordered actions
+
+=== CODE ===
+Engine     -> threaded-cell VM in anonymous memory, same ISA as the
+              kernel driver; dispatch base in a stack-frame hole;
+              ~2,130 cells / 420 handlers / 78.7% graph resolved
+Syscalls   -> 211 sites, runtime-assembled numbers, vmexit->syscall->
+              vmenter thunks; 12 named via seeded emulation
+Detection  -> 17.4k-name dictionary, hashed NT-API vocabulary, ~50
+              timed checks, 122 code-ptr integrity targets, sealed
+              hash catalogue, 15-code violation table
+Input      -> SendInput/raw-input hooks -> VM cells; 1,065-device HID
+              inventory; mouclass watch kernel-side
+External   -> service audits the OS handle table and fingerprints
+              foreign-handle owners; no kernel-side blocking
+Comms      -> EOSBin dropper + 0x1C handshake; records -> service ->
+              pinned datarouter; server adjudicates
+
+

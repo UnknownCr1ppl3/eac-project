@@ -1,0 +1,7 @@
+﻿AUTHOR: qwnd1 | DATE: 10th October 2026, 09:22 AM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/775947-hyper-vm-exit-hooking-binary-patching.html
+---
+The hypercall names are from an old leaked hvgdk and both exist in my hvax64.exe build, ReadSPA returns access
+ denied. I'm not sure how you got the .pdb of hvix64.exe, but it should be somewhere in there? CollectLivedump
+ is actually used by ntoskrnl.exe itself for live kernel dumps Also, as said, the read spa hypercall is irrele
+vant here anyways

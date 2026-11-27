@@ -1,0 +1,6 @@
+﻿AUTHOR: xSquad | DATE: 30th September 2026, 03:17 PM
+URL: https://www.unknowncheats.me/forum/anti-cheat-research/774531-windows-11-26h2-ring-0-anti-cheat.html
+---
+yoyoyo, Windows recently pushed Windows 11 26H2 so I think it's better to discuss it here especially related t
+o ring 0 anti-cheat. has anyone been working on / trying Windows 11 26H2 ? if so did they have a different nto
+skrnl ?

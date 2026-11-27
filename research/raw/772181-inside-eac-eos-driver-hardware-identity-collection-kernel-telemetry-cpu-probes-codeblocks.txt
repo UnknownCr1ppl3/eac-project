@@ -1,0 +1,141 @@
+﻿=== CODE ===
+Reaches Type3InputBuffer and input length
+0x22E017
+0x22E01B
+0x22E023
+0x22E043
+Â 
+Needs initialized driver data first
+0x22E007
+0x22E00F
+0x22E01F
+0x22E04B
+0x22E06B
+Â 
+Needs encoded table state at EOS data RVA 0x2F09C8
+0x22E047
+0x22E04F
+0x22E053
+0x22E05B
+0x22E063
+0x22E067
+
+=== CODE ===
+EOS collects and encodes records
+        |
+        v
+protected kernel record list           <- producer and append observed
+        |
+        |  transfer reader unlocated
+        v
+kernel-to-user transfer
+        |
+        |  recipient unlocated
+        v
+user-mode component
+        |
+        |  upload unobserved
+        v
+backend
+
+=== CODE ===
+Proposed step                What would establish it
+---------------------------  ----------------------------------------------
+A record leaves the list     an original consumer reading the identified node
+                             or payload, then copying it across a boundary
+A named component gets it    destination process and buffer identity, matching
+                             bytes, and a receiver instruction consuming them
+That recipient is manually   evidence of its loading path and memory layout,
+mapped                       tied to the receiving process
+The data reaches a backend   receiver-side dataflow into an identified request
+All identifiers are sent     a traced path per identifier, including the
+                             conditions that retain or discard it
+
+=== CODE ===
+RVA:
+0xCE846
+Â 
+Entry:
+79695124
+Â 
+Return:
+85383716
+
+=== CODE ===
+001CCA39  mov rcx, rbx
+001CCA3C  xor edx, edx
+001CCA3E  xor r8d, r8d
+001CCA41  call r9
+Â 
+001CCA44  cmp byte ptr [rsi+60h], 0
+001CCA48  jnz return_path
+Â 
+001CCA4E  mov rsi, [rsi+28h]
+001CCA52  test rsi, rsi
+001CCA55  jz return_path
+Â 
+001CCADF  mov qword ptr [rsp+20h], 0
+001CCAE8  mov rcx, rsi
+001CCAEB  xor edx, edx
+001CCAED  xor r8d, r8d
+001CCAF0  xor r9d, r9d
+001CCAF3  call r10
+
+=== CODE ===
+Tracked guest-pool allocations:
+11 / 1,132 bytes
+Â 
+OS-owned caches:
+2 / 412 bytes
+Â 
+Direct EOS allocations:
+9 / 720 bytes
+Â 
+Kernel handles:
+10
+Â 
+Referenced objects:
+10
+Â 
+File / registry handles:
+0
+Â 
+Guest IRPs:
+0
+Â 
+Devices:
+0
+Â 
+Filters:
+0
+Â 
+Runnable / waiting contexts:
+0
+
+=== CODE ===
+Validated events:
+85,388,481
+Â 
+Paired call scopes:
+2,122,595
+Â 
+Operation groups:
+667
+Â 
+Catalog categories:
+52
+Â 
+Kernel-call groups:
+218
+Â 
+Lifecycle checks passed:
+19 / 20
+
+=== CODE ===
+Selected runtime/fragment union sites:        231,540
+Known direct conditional outcomes witnessed:  937 / 1,456   (64.35%)
+Alternatives absent from both datasets:       519
+Research families closed:                     1 / 17
+Whole-driver instruction or branch coverage:  unavailable
+
+
