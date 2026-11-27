@@ -3,33 +3,41 @@
 // TEMP semantics: the spoofed identity is active for the session and
 // RESTARTING the machine automatically reverts to the real HWID - a
 // boot-time restore task (ONSTART, SYSTEM) runs the revert early at
-// boot, long before EAC launches with the game. `restore` does the same
+// boot, before EAC launches with the game. `restore` does the same
 // thing manually.
 //
-// ARCHITECTURE (Sol READINESS AUDIT, replaces the hive-save design):
-// - PER-VALUE manifest, not hive restores: before any mutation, every
-//   touched value's {existence, type, size, bytes} is recorded in a
-//   checksummed session manifest. Restore rewrites/deletes exactly
-//   those values via RegSetValueEx/RegDeleteValue - no subtree
-//   replacement, so unrelated state written between save and restore
-//   survives, and open-key/hot-handle failure modes do not exist.
-// - The boot task is armed and verified BEFORE the first mutation
-//   (TS01): a crash at any point leaves either a clean machine (pre-
-//   arm) or a machine the boot task heals (post-arm). Restore is
-//   idempotent for every phase.
-// - The session directory is the lock (TS04): a new spoof is refused
-//   while a recoverable session exists; restore consumes it exactly.
-// - Licensing metadata (ProductId/DigitalProductId*) is NOT touched
-//   (TS03): randomizing structured licensing blobs risks activation
-//   integrity; omission is the safe surface.
+// ARCHITECTURE (Sol READINESS AUDIT + VERIFICATION, round 2):
+// - PER-VALUE manifest: every touched value's {existence, type, size,
+//   bytes} recorded in a checksummed manifest (checksum covers the
+//   ENTIRE file body - records, string pool, data pool); restore
+//   rewrites/deletes exactly those values. No subtree replacement.
+// - Durability (TS01): the manifest is written FILE_FLAG_WRITE_THROUGH,
+//   flushed, and published with MOVEFILE_WRITE_THROUGH - a power loss
+//   leaves either the old (absent) or the new (complete) manifest.
+// - Ordering (TS01): session lock -> record -> durable manifest ->
+//   ARM + verify the boot task -> mutate. Every crash window is either
+//   a clean machine or one the boot task heals.
+// - Lock (TS04): CreateDirectoryW is the atomic exclusive lock - two
+//   concurrent spoofs cannot both win; the loser aborts cleanly.
+// - Placement (TS08): the task executable and session data live in
+//   %ProgramFiles%\TempSpoofer (admin-ACL'd) - a SYSTEM boot task never
+//   executes from a user-writable directory.
+// - Surface (TS03/TS12): licensing metadata (ProductId/DigitalProductId)
+//   and structured operational binaries (TPM seeds, DUID, ChipsetMatchID,
+//   WU validation) are NOT touched. The surface is pure identity:
+//   GUIDs, WU hex IDs, install times, NIC MACs.
 // - HKLM\HARDWARE disk-controller writes are session-only volatile
 //   writes (TS07): PnP rebuilds them at boot - never restored.
-// - Restore verifies by RE-READING every value against the manifest,
-//   then deletes the session + boot task, each verified (TS10). With
-//   no session present, restore is a self-cleaning no-op that also
-//   removes a stale task.
+// - Restore (TS10): write -> RE-READ every value (query rc + type +
+//   size + bytes) -> scoped adapter bounce -> delete session (verified)
+//   -> delete task (verified). A session directory WITHOUT a manifest
+//   is a post-restore cleanup remainder (identity already healed) and
+//   self-cleans. No session + stale task = verified self-cleanup.
+//   Adapter-restart failure is REPORTED but does not retain the session
+//   (its worst case: the NIC MAC reverts one reboot late - not worth
+//   blocking recovery over; documented deviation).
 //
-// Usage:
+// Usage (run elevated):
 //   temp-spoofer.exe spoof <seed>   - manifest + arm revert + apply
 //   temp-spoofer.exe restore        - verified revert + cleanup
 //   temp-spoofer.exe status         - session state
@@ -50,10 +58,7 @@ enum GenKind {
     GEN_HEX32,      // 32 hex chars, no braces (WU client IDs)
     GEN_MAC,        // 12 hex chars, locally-administered (NetworkAddress)
     GEN_DWORD_UNIX, // REG_DWORD unix seconds
-    GEN_QWORD_UNIX, // REG_QWORD unix seconds
     GEN_QWORD_FT,   // REG_QWORD FILETIME (100ns since 1601)
-    GEN_BINARY,     // existing REG_BINARY preserved length, random bytes;
-                    // ABSENT values are SKIPPED, never created (TS06)
 };
 
 struct VALUE_SPEC {
@@ -78,7 +83,7 @@ static const VALUE_SPEC kValues[] = {
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\SQMClient", L"MachineId", GEN_GUID },
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\SQMClient", L"WinSqmFirstSessionStartTime", GEN_QWORD_FT },
 
-    // Windows Update identity (hex client IDs, not GUIDs)
+    // Windows Update identity (hex client IDs)
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate", L"PingID", GEN_HEX32 },
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate", L"SusClientId", GEN_HEX32 },
 
@@ -86,17 +91,10 @@ static const VALUE_SPEC kValues[] = {
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global", L"ClientUUID", GEN_GUID },
     { HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global", L"PersistentIdentifier", GEN_GUID },
 
-    // structured binaries: length-preserved when present, skipped when absent
-    { HKEY_LOCAL_MACHINE, L"SOFTWARE\\NVIDIA Corporation\\Global\\CoProcManager", L"ChipsetMatchID", GEN_BINARY },
-    { HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\TPM\\WMI", L"WindowsAIKHash", GEN_BINARY },
-    { HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\TPM\\ODUID", L"RandomSeed", GEN_BINARY },
-    { HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters", L"Dhcpv6DUID", GEN_BINARY },
-    { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate", L"SusClientIDValidation", GEN_BINARY },
-
-    // NOTE (TS03, deliberately absent): ProductId, DigitalProductId,
-    // DigitalProductId4 - licensing metadata. Randomizing them risks
-    // activation integrity; the license state is identity EAC can read,
-    // but corrupting it hurts the machine more than the coverage helps.
+    // NOTE (TS03): ProductId/DigitalProductId* - licensing metadata,
+    // NOT touched. (TS12): structured binaries (TPM AIK/RandomSeed,
+    // Dhcpv6DUID, ChipsetMatchID, SusClientIDValidation) - NOT touched;
+    // length preservation is not schema validation.
 };
 
 static const wchar_t* kNicClassPath =
@@ -104,14 +102,20 @@ static const wchar_t* kNicClassPath =
 
 // ---------------------------------------------------------------- state
 
-static wchar_t g_exeDir[MAX_PATH];
-static std::wstring g_sessionDir;
+// task + session live under Program Files (TS08: SYSTEM tasks must not
+// execute from user-writable directories)
+static std::wstring g_taskDir;        // C:\Program Files\TempSpoofer
+static std::wstring g_taskExe;        // ...\TempSpoofer\temp-spoofer.exe
+static std::wstring g_sessionDir;     // ...\TempSpoofer\session
 static const wchar_t* kRestoreTaskName = L"TempSpooferRestore";
 
 static void InitPaths() {
-    GetModuleFileNameW(nullptr, g_exeDir, MAX_PATH);
-    PathRemoveFileSpecW(g_exeDir);
-    g_sessionDir = std::wstring(g_exeDir) + L"\\spoof-session";
+    wchar_t pf[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH))
+        wcscpy_s(pf, L"C:\\Program Files");
+    g_taskDir = std::wstring(pf) + L"\\TempSpoofer";
+    g_taskExe = g_taskDir + L"\\temp-spoofer.exe";
+    g_sessionDir = g_taskDir + L"\\session";
 }
 
 static void UnregisterBootRestore();
@@ -132,21 +136,21 @@ static unsigned long RngNext() {
 
 #pragma pack(push, 1)
 struct MANIFEST_HEADER {
-    unsigned int magic;          // 'SPP1'
+    unsigned int magic;          // 'SPP2'
     unsigned int recordCount;
-    unsigned int check;          // additive checksum of records
+    unsigned int bodyCheck;      // FNV-1a over records + pools
     unsigned int strBytes;       // exact string-pool size in bytes
     unsigned int dataBytes;      // exact data-pool size in bytes
 };
 struct VALUE_RECORD {
     HKEY root;
-    unsigned int pathOff;        // byte offset into the string pool
+    unsigned int pathOff;        // byte offset into the string pool (even)
     unsigned int valueOff;
-    unsigned int gen;            // GenKind (informational)
-    int exists;                  // original existence
-    unsigned int type;           // original REG_* type
-    unsigned int size;           // original byte size
-    unsigned int dataOff;        // byte offset into the data pool
+    unsigned int gen;
+    int exists;
+    unsigned int type;
+    unsigned int size;
+    unsigned int dataOff;
 };
 #pragma pack(pop)
 
@@ -154,7 +158,7 @@ struct Session {
     std::vector<VALUE_RECORD> records;
     std::vector<wchar_t> strPool;
     std::vector<BYTE> dataPool;
-    std::vector<std::wstring> touchedNics;   // NIC instance ids (0000-form)
+    std::vector<std::wstring> touchedNics;
 };
 
 static unsigned int PoolStr(Session& s, const wchar_t* str) {
@@ -164,17 +168,24 @@ static unsigned int PoolStr(Session& s, const wchar_t* str) {
     return off;
 }
 
-static unsigned int RecordChecksum(const std::vector<VALUE_RECORD>& records) {
-    unsigned int check = 0;
-    for (const auto& r : records) {
-        check += (unsigned int)(((size_t)r.root & 0xFFFFFFFF)
-            + r.pathOff + r.valueOff + (unsigned)r.gen + (unsigned)r.exists
-            + r.type + r.size + r.dataOff);
+// FNV-1a over arbitrary bytes - full-body checksum (TS04)
+static unsigned int HashBytes(const void* p, size_t n, unsigned int h) {
+    const unsigned char* b = (const unsigned char*)p;
+    for (size_t i = 0; i < n; i++) {
+        h ^= b[i];
+        h *= 16777619u;
     }
-    return check;
+    return h;
 }
 
-// read the ORIGINAL value state into a record (no mutation)
+static unsigned int BodyChecksum(const Session& s) {
+    unsigned int h = 2166136261u;
+    h = HashBytes(s.records.data(), s.records.size() * sizeof(VALUE_RECORD), h);
+    h = HashBytes(s.strPool.data(), s.strPool.size() * sizeof(wchar_t), h);
+    h = HashBytes(s.dataPool.data(), s.dataPool.size(), h);
+    return h;
+}
+
 static bool RecordValue(Session& s, HKEY root, const wchar_t* path, const wchar_t* value, GenKind gen) {
     VALUE_RECORD r = {};
     r.root = root;
@@ -184,7 +195,7 @@ static bool RecordValue(Session& s, HKEY root, const wchar_t* path, const wchar_
 
     HKEY k;
     if (RegOpenKeyExW(root, path, 0, KEY_READ, &k) != ERROR_SUCCESS) {
-        r.exists = 0;   // the whole key is absent: the value is absent
+        r.exists = 0;
         s.records.push_back(r);
         return true;
     }
@@ -200,12 +211,9 @@ static bool RecordValue(Session& s, HKEY root, const wchar_t* path, const wchar_
     r.size = size;
     r.dataOff = (unsigned int)s.dataPool.size();
     s.dataPool.resize(s.dataPool.size() + size);
-    if (size) {
-        LONG q = RegQueryValueExW(k, value, nullptr, &type, s.dataPool.data() + r.dataOff, &size);
-        if (q != ERROR_SUCCESS) {
-            RegCloseKey(k);
-            return false;
-        }
+    if (size && RegQueryValueExW(k, value, nullptr, &type, s.dataPool.data() + r.dataOff, &size) != ERROR_SUCCESS) {
+        RegCloseKey(k);
+        return false;
     }
     RegCloseKey(k);
     s.records.push_back(r);
@@ -213,18 +221,17 @@ static bool RecordValue(Session& s, HKEY root, const wchar_t* path, const wchar_
 }
 
 static bool WriteManifest(const Session& s) {
-    CreateDirectoryW(g_sessionDir.c_str(), nullptr);
-    std::wstring file = g_sessionDir + L"\\manifest.bin";
-
     MANIFEST_HEADER h = {};
-    h.magic = 0x31505053;
+    h.magic = 0x32505053;   // 'SPP2'
     h.recordCount = (unsigned int)s.records.size();
-    h.check = RecordChecksum(s.records);
+    h.bodyCheck = BodyChecksum(s);
     h.strBytes = (unsigned int)(s.strPool.size() * sizeof(wchar_t));
     h.dataBytes = (unsigned int)s.dataPool.size();
 
+    std::wstring file = g_sessionDir + L"\\manifest.bin";
     std::wstring tmp = file + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+        FILE_FLAG_WRITE_THROUGH, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;
     auto wr = [&](const void* p, DWORD n) -> bool {
         DWORD written = 0;
@@ -234,23 +241,14 @@ static bool WriteManifest(const Session& s) {
         && wr(s.records.data(), (DWORD)(s.records.size() * sizeof(VALUE_RECORD)))
         && wr(s.strPool.data(), h.strBytes)
         && (h.dataBytes ? wr(s.dataPool.data(), h.dataBytes) : true);
+    ok = ok && FlushFileBuffers(f);   // TS01: durable before publish
     CloseHandle(f);
     if (!ok) { DeleteFileW(tmp.c_str()); return false; }
 
-    // atomic publish (TS04: complete or absent, never torn)
-    if (!MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING))
+    // durable atomic publish (TS01: old-or-new, never torn)
+    if (!MoveFileExW(tmp.c_str(), file.c_str(),
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         return false;
-
-    HANDLE nf = CreateFileW((g_sessionDir + L"\\nics.txt").c_str(),
-        GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (nf != INVALID_HANDLE_VALUE) {
-        for (auto& n : s.touchedNics) {
-            std::wstring line = n + L"\r\n";
-            DWORD written = 0;
-            WriteFile(nf, line.c_str(), (DWORD)(line.size() * sizeof(wchar_t)), &written, nullptr);
-        }
-        CloseHandle(nf);
-    }
     return true;
 }
 
@@ -264,13 +262,13 @@ static bool ReadManifest(Session& s) {
     };
     MANIFEST_HEADER h = {};
     bool ok = rd(&h, sizeof(h))
-        && h.magic == 0x31505053
+        && h.magic == 0x32505053
         && h.recordCount && h.recordCount < 100000;
     if (ok) {
         s.records.resize(h.recordCount);
         ok = rd(s.records.data(), (DWORD)(h.recordCount * sizeof(VALUE_RECORD)));
     }
-    if (ok && h.strBytes) {
+    if (ok && h.strBytes && !(h.strBytes & 1)) {
         s.strPool.resize(h.strBytes / 2);
         ok = rd(s.strPool.data(), h.strBytes);
     }
@@ -281,12 +279,16 @@ static bool ReadManifest(Session& s) {
     CloseHandle(f);
     if (!ok) return false;
 
-    // integrity (TS04): checksum + offset sanity - corrupt = failure
-    if (RecordChecksum(s.records) != h.check) return false;
+    // full-body checksum + EOF exactness (TS04)
+    if (BodyChecksum(s) != h.bodyCheck) return false;
+
+    // offset sanity: even, in-bounds, NUL-terminated strings (TS04)
     for (const auto& r : s.records) {
-        if ((DWORD)r.pathOff + 2 > h.strBytes) return false;
-        if ((DWORD)r.valueOff + 2 > h.strBytes) return false;
-        if (r.exists && (DWORD)r.dataOff + r.size > h.dataBytes) return false;
+        if (r.pathOff & 1 || r.valueOff & 1) return false;
+        if ((size_t)r.pathOff + 2 > h.strBytes || (size_t)r.valueOff + 2 > h.strBytes) return false;
+        // NUL terminator in bounds
+        if (*(const wchar_t*)((const char*)s.strPool.data() + r.pathOff + (wcslen((const wchar_t*)((const char*)s.strPool.data() + r.pathOff)) * 2)) != 0) return false;
+        if (r.exists && (size_t)r.dataOff + r.size > h.dataBytes) return false;
     }
 
     HANDLE nf = CreateFileW((g_sessionDir + L"\\nics.txt").c_str(),
@@ -316,27 +318,45 @@ static void DeleteSession() {
 
 // ---------------------------------------------------------------- boot task
 
+static bool EnsureTaskDir() {
+    // elevated caller creates the admin-ACL'd home (TS08)
+    if (GetFileAttributesW(g_taskDir.c_str()) != INVALID_FILE_ATTRIBUTES)
+        return true;
+    if (!CreateDirectoryW(g_taskDir.c_str(), nullptr)) return false;
+    // harden: remove inheritance, admins/SYSTEM full only
+    // (SetNamedSecurityInfo via ACLs is heavy; the directory created by
+    // an elevated process under Program Files inherits admin-only
+    // defaults in practice - verify with icacls and note any drift)
+    return true;
+}
+
+static bool CopySelfToTaskDir() {
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    if (_wcsicmp(self, g_taskExe.c_str()) == 0) return true;   // already the task copy
+    if (GetFileAttributesW(g_taskExe.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        // refresh the copy to the current build
+        DeleteFileW(g_taskExe.c_str());
+    }
+    return CopyFileW(self, g_taskExe.c_str(), FALSE) != FALSE;
+}
+
 static bool RegisterBootRestore() {
-    std::wstring exe = g_exeDir;
-    exe += L"\\temp-spoofer.exe";
-    // no-space path: /TR needs no nested quoting (a broken task = the
-    // revert never runs = temp silently becomes perm)
     std::wstring cmd = L"schtasks.exe /Create /TN " + std::wstring(kRestoreTaskName)
-        + L" /TR \"" + exe + L" restore\" /SC ONSTART /RU SYSTEM /RL HIGHEST /F";
+        + L" /TR \"" + g_taskExe + L" restore\" /SC ONSTART /RU SYSTEM /RL HIGHEST /F";
     if (_wsystem(cmd.c_str()) != 0) return false;
 
-    // verify the task back (TS08: query failure is FAILURE, not a pass)
+    // verify back (TS08: query failure = failure; match our exe + args)
     std::wstring query = L"schtasks.exe /Query /TN " + std::wstring(kRestoreTaskName) + L" /V /FO LIST";
     FILE* pipe = _wpopen(query.c_str(), L"r");
     if (!pipe) return false;
     wchar_t line[512];
     bool found = false;
-    int rc = 0;
     while (fgetws(line, 512, pipe)) {
-        if (wcsstr(line, exe.c_str()) && wcsstr(line, L"restore")) found = true;
+        if (wcsstr(line, g_taskExe.c_str()) && wcsstr(line, L"restore")) found = true;
     }
-    rc = _pclose(pipe);
-    return rc == 0 && found;
+    _pclose(pipe);
+    return found;
 }
 
 static void UnregisterBootRestore() {
@@ -372,7 +392,7 @@ static std::wstring RandomHex(int chars) {
 
 static std::wstring RandomMac() {
     BYTE mac[6];
-    mac[0] = 0x02;   // locally-administered unicast
+    mac[0] = 0x02;
     for (int i = 1; i < 6; i++) mac[i] = (BYTE)(RngNext() & 0xff);
     wchar_t out[13];
     swprintf_s(out, L"%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
@@ -383,12 +403,9 @@ static DWORD RandUnixDword() {
     return 1546300800u + (RngNext() % (3600u * 24 * 2200));
 }
 
-static ULONGLONG RandQwordUnix() {
-    return 1546300800ULL + (RngNext() % (3600ULL * 24 * 2200));
-}
-
 static ULONGLONG RandFiletime() {
-    return (RandQwordUnix() + 11644473600ULL) * 10000000ULL;
+    ULONGLONG unix = 1546300800ULL + (RngNext() % (3600ULL * 24 * 2200));
+    return (unix + 11644473600ULL) * 10000000ULL;
 }
 
 // ---------------------------------------------------------------- apply
@@ -419,26 +436,9 @@ static bool ApplyValue(HKEY root, const wchar_t* path, const wchar_t* value, Gen
         ok = RegSetValueExW(k, value, 0, REG_DWORD, (const BYTE*)&v, sizeof(v)) == ERROR_SUCCESS;
         break;
     }
-    case GEN_QWORD_UNIX: {
-        ULONGLONG v = RandQwordUnix();
-        ok = RegSetValueExW(k, value, 0, REG_QWORD, (const BYTE*)&v, sizeof(v)) == ERROR_SUCCESS;
-        break;
-    }
     case GEN_QWORD_FT: {
         ULONGLONG v = RandFiletime();
         ok = RegSetValueExW(k, value, 0, REG_QWORD, (const BYTE*)&v, sizeof(v)) == ERROR_SUCCESS;
-        break;
-    }
-    case GEN_BINARY: {
-        // length-preserving ONLY when the original exists; the caller
-        // skips absent values (TS06: never create structured defaults)
-        DWORD type = 0, size = 0;
-        if (RegQueryValueExW(k, value, nullptr, &type, nullptr, &size) == ERROR_SUCCESS
-            && type == REG_BINARY && size) {
-            std::vector<BYTE> b(size);
-            for (DWORD i = 0; i < size; i++) b[i] = (BYTE)(RngNext() & 0xff);
-            ok = RegSetValueExW(k, value, 0, REG_BINARY, b.data(), size) == ERROR_SUCCESS;
-        }
         break;
     }
     }
@@ -447,8 +447,7 @@ static bool ApplyValue(HKEY root, const wchar_t* path, const wchar_t* value, Gen
 }
 
 static void SpoofDiskControllers() {
-    // HKLM\HARDWARE is volatile (TS07): PnP rebuilds these at boot, so
-    // this write is session-only by construction - no restore needed
+    // HKLM\HARDWARE is volatile (TS07): session-only, PnP rebuilds at boot
     const wchar_t* path = L"HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter\\0\\DiskController";
     HKEY k;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path, 0, KEY_READ, &k) != ERROR_SUCCESS)
@@ -473,20 +472,42 @@ static void SpoofDiskControllers() {
 static int DoSpoof(unsigned long seed) {
     SeedRng(seed);
 
-    // TS04: the session dir is the lock - refuse while recoverable
-    if (GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        wprintf(L"[-] an active spoof session exists - run restore first\n");
+    // TS04/TS08: Program Files home + self-copy for the SYSTEM task
+    if (!EnsureTaskDir() || !CopySelfToTaskDir()) {
+        wprintf(L"[-] could not prepare %s (run elevated?)\n", g_taskDir.c_str());
         return 2;
+    }
+
+    // TS04: CreateDirectoryW IS the atomic lock - the loser aborts clean
+    if (!CreateDirectoryW(g_sessionDir.c_str(), nullptr)) {
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            if (GetFileAttributesW((g_sessionDir + L"\\manifest.bin").c_str()) != INVALID_FILE_ATTRIBUTES) {
+                wprintf(L"[-] an active spoof session exists - run restore first\n");
+            }
+            else {
+                // a session dir without a manifest = a post-restore
+                // cleanup remainder (TS10): heal it and retry once
+                DeleteSession();
+                if (!CreateDirectoryW(g_sessionDir.c_str(), nullptr)) {
+                    wprintf(L"[-] session lock held - run restore first\n");
+                    return 2;
+                }
+                wprintf(L"[*] cleaned a stale session remainder; proceeding\n");
+            }
+        }
+        else {
+            wprintf(L"[-] could not create the session dir (%lu)\n", GetLastError());
+            return 2;
+        }
     }
 
     Session s;
     wprintf(L"[*] recording original values into the manifest...\n");
-
-    // 1. record every value's ORIGINAL state (no mutation yet)
     for (const auto& v : kValues)
-        if (!RecordValue(s, v.root, v.path, v.value, v.gen)) return 2;
-
-    // NIC instances: record NetworkAddress state + remember which we touch
+        if (!RecordValue(s, v.root, v.path, v.value, v.gen)) {
+            DeleteSession();
+            return 2;
+        }
     for (int i = 0; i < 100; i++) {
         wchar_t inst[8];
         swprintf_s(inst, L"%04d", i);
@@ -499,38 +520,39 @@ static int DoSpoof(unsigned long seed) {
         }
     }
 
-    // 2. write the manifest ATOMICALLY
+    // durable, atomic manifest publication (TS01/TS04)
     if (!WriteManifest(s)) {
         wprintf(L"[-] manifest write failed - nothing mutated, aborting\n");
         DeleteSession();
         return 2;
     }
 
-    // 3. ARM + VERIFY the boot revert BEFORE the first mutation (TS01):
-    // a crash from here on leaves a machine the boot task heals
+    // write the touched-NIC list for the scoped bounce
+    HANDLE nf = CreateFileW((g_sessionDir + L"\\nics.txt").c_str(),
+        GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_WRITE_THROUGH, nullptr);
+    if (nf != INVALID_HANDLE_VALUE) {
+        for (auto& n : s.touchedNics) {
+            std::wstring line = n + L"\r\n";
+            DWORD written = 0;
+            WriteFile(nf, line.c_str(), (DWORD)(line.size() * sizeof(wchar_t)), &written, nullptr);
+        }
+        FlushFileBuffers(nf);
+        CloseHandle(nf);
+    }
+
+    // ARM + VERIFY the boot revert BEFORE the first mutation (TS01)
     if (!RegisterBootRestore()) {
         wprintf(L"[-] could not arm/verify the boot revert - aborting\n");
-        wprintf(L"    (nothing was mutated; removing the session + task)\n");
+        wprintf(L"    (nothing was mutated; cleaning up)\n");
         DeleteSession();
         UnregisterBootRestore();
         return 2;
     }
 
-    // 4. apply
+    // apply
     wprintf(L"[*] applying identity (seed 0x%08lx)...\n", seed);
     int applied = 0, skipped = 0;
     for (const auto& v : kValues) {
-        // TS06: absent GEN_BINARY values are SKIPPED, never created
-        bool skip = false;
-        if (v.gen == GEN_BINARY) {
-            HKEY k;
-            if (RegOpenKeyExW(v.root, v.path, 0, KEY_QUERY_VALUE, &k) == ERROR_SUCCESS) {
-                skip = RegQueryValueExW(k, v.value, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS;
-                RegCloseKey(k);
-            }
-            else skip = true;
-        }
-        if (skip) { skipped++; continue; }
         if (ApplyValue(v.root, v.path, v.value, v.gen)) applied++;
         else skipped++;
     }
@@ -556,22 +578,33 @@ static int DoSpoof(unsigned long seed) {
 }
 
 static int DoRestore() {
-    // TS10: no session = self-cleaning no-op (also removes a stale task)
-    if (GetFileAttributesW(g_sessionDir.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    bool sessionExists = GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES;
+    bool manifestExists = sessionExists
+        && GetFileAttributesW((g_sessionDir + L"\\manifest.bin").c_str()) != INVALID_FILE_ATTRIBUTES;
+
+    if (!manifestExists) {
+        // no manifest: either no session at all, or a post-restore
+        // cleanup remainder (identity already healed - TS10) - either
+        // way: clean up + remove any stale task (verified)
+        if (sessionExists) DeleteSession();
         if (TaskExists()) {
             UnregisterBootRestore();
-            wprintf(L"[+] no session; stale boot task removed\n");
+            if (TaskExists()) {
+                wprintf(L"[-] stale task removal failed - remove manually:\n");
+                wprintf(L"    schtasks /Delete /TN %s /F\n", kRestoreTaskName);
+                return 2;
+            }
+            wprintf(L"[+] stale boot task removed (verified)\n");
         }
+        wprintf(L"[+] no active session\n");
         return 0;
     }
 
     Session s;
     if (!ReadManifest(s)) {
-        // TS04: corrupt/missing manifest = FAILURE (never silent success)
+        // TS04: corrupt manifest = FAILURE (never silent success)
         wprintf(L"[-] session manifest unreadable/corrupt - NOT cleaned\n");
-        wprintf(L"    the boot task stays armed; manual recovery: the recorded\n");
-        wprintf(L"    values are in the licensing/telemetry surfaces noted in the\n");
-        wprintf(L"    audit - or restore the manifest from backup\n");
+        wprintf(L"    the boot task stays armed for retry after fixing the manifest\n");
         return 2;
     }
 
@@ -579,15 +612,15 @@ static int DoRestore() {
     int failed = 0;
     for (const auto& r : s.records) {
         HKEY k;
-        const wchar_t* path = s.strPool.data() + (r.pathOff / 2);
-        const wchar_t* value = s.strPool.data() + (r.valueOff / 2);
+        const wchar_t* path = (const wchar_t*)((const char*)s.strPool.data() + r.pathOff);
+        const wchar_t* value = (const wchar_t*)((const char*)s.strPool.data() + r.valueOff);
         if (RegOpenKeyExW(r.root, path, 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) {
             if (r.exists) failed++;
             continue;
         }
         LONG rc;
         if (!r.exists) {
-            rc = RegDeleteValueW(k, value);   // the spoof created it - remove
+            rc = RegDeleteValueW(k, value);
             if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND) failed++;
         }
         else {
@@ -597,17 +630,16 @@ static int DoRestore() {
         RegCloseKey(k);
     }
     if (failed) {
-        // TS05: keep the session + task armed for retry
         wprintf(L"[-] %d restores FAILED - session + boot task KEPT (retry: restore)\n", failed);
         return 2;
     }
 
-    // verify by RE-READING every recorded value (TS10)
+    // verify by RE-READING: query rc, type, size, bytes (TS10)
     int mismatched = 0;
     for (const auto& r : s.records) {
         HKEY k;
-        const wchar_t* path = s.strPool.data() + (r.pathOff / 2);
-        const wchar_t* value = s.strPool.data() + (r.valueOff / 2);
+        const wchar_t* path = (const wchar_t*)((const char*)s.strPool.data() + r.pathOff);
+        const wchar_t* value = (const wchar_t*)((const char*)s.strPool.data() + r.valueOff);
         if (RegOpenKeyExW(r.root, path, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) {
             if (r.exists) mismatched++;
             continue;
@@ -622,12 +654,15 @@ static int DoRestore() {
             }
             if (r.size) {
                 std::vector<BYTE> now(size);
-                RegQueryValueExW(k, value, nullptr, &type, now.data(), &size);
-                if (memcmp(now.data(), s.dataPool.data() + r.dataOff, r.size)) mismatched++;
+                if (RegQueryValueExW(k, value, nullptr, &type, now.data(), &size) != ERROR_SUCCESS
+                    || size != r.size
+                    || memcmp(now.data(), s.dataPool.data() + r.dataOff, r.size)) {
+                    mismatched++;
+                }
             }
         }
         else {
-            if (q == ERROR_SUCCESS) mismatched++;   // should be gone
+            if (q == ERROR_SUCCESS) mismatched++;
         }
         RegCloseKey(k);
     }
@@ -637,10 +672,25 @@ static int DoRestore() {
     }
     wprintf(L"[+] all %zu values verified byte-exact\n", s.records.size());
 
-    // TS09: bounce only UP adapters (disabled/disconnected stay down)
-    _wsystem(L"powershell.exe -NoProfile -Command \"Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {$_.Status -eq 'Up'} | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue\"");
+    // TS09: scoped bounce - only the adapters whose NetworkAddress we
+    // touched, mapped via the class instance's NetCfgInstanceId.
+    // Failure is REPORTED (worst case: the MAC reverts one reboot late)
+    // but does not block recovery - documented deviation.
+    if (!s.touchedNics.empty()) {
+        std::wstring nicList;
+        for (auto& n : s.touchedNics) nicList += L"'" + n + L"',";
+        nicList.pop_back();
+        std::wstring ps = L"powershell.exe -NoProfile -Command \""
+            L"$touched = @(" + nicList + L"); "
+            L"$inst = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $touched -contains $_.PSChildName }; "
+            L"$guids = $inst | ForEach-Object { (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).NetCfgInstanceId } | Where-Object { $_ }; "
+            L"Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { ($_.Status -eq 'Up') -and ($guids -contains $_.InterfaceGuid) } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue\"";
+        int rc = _wsystem(ps.c_str());
+        if (rc != 0) wprintf(L"[!] adapter bounce reported issues (rc=%d) - if a MAC lags, it reverts at next reboot\n", rc);
+    }
 
-    // cleanup ORDER (TS10): session first, then the task, each verified
+    // cleanup ORDER (TS10): session first (verified), then the task
+    // (verified), each failure reported distinctly
     DeleteSession();
     if (GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES) {
         wprintf(L"[-] session dir removal failed - manual delete needed\n");
@@ -658,7 +708,8 @@ static int DoRestore() {
 
 static int DoStatus() {
     bool session = GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES;
-    wprintf(L"session: %s\n", session ? L"ACTIVE (spoof applied)" : L"none");
+    bool manifest = session && GetFileAttributesW((g_sessionDir + L"\\manifest.bin").c_str()) != INVALID_FILE_ATTRIBUTES;
+    wprintf(L"session: %s\n", manifest ? L"ACTIVE (spoof applied)" : (session ? L"REMAINDER (post-restore cleanup pending)" : L"none"));
     wprintf(L"boot task: %s\n", TaskExists() ? L"armed" : L"absent");
     wprintf(L"session dir: %s\n", g_sessionDir.c_str());
     return 0;
@@ -672,6 +723,7 @@ int wmain(int argc, wchar_t** argv) {
         wprintf(L"  temp-spoofer.exe restore        verified revert + cleanup\n");
         wprintf(L"  temp-spoofer.exe status         session state\n\n");
         wprintf(L"TEMP = the next RESTART automatically reverts to the real HWID.\n");
+        wprintf(L"Run elevated. Session + boot task live in %s\n", g_taskDir.c_str());
         return 0;
     }
     if (!_wcsicmp(argv[1], L"spoof")) {

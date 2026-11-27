@@ -845,3 +845,81 @@ restore design, and it does not clear the release TestLoader's game-injection
 behavior.
 
 VERDICT: NOT READY — blockers: TS01-TS05 in `temp-spoofer.cpp`; the launch path can inject `TestDll.dll` into the currently running Rust process; and the minute-triggered privileged `EACRun` task contradicts the assumed quiescent machine state.
+
+## READINESS VERIFICATION
+
+**Static final-gate verification (2026-11-27).** Nothing was loaded and neither
+`temp-spoofer.exe spoof` nor `restore` was run. The rewritten source compiled
+cleanly as x64 C++17 with `/O2 /MT /W4 /WX`. The shipped executable is newer
+than the source. The GATE 3 kernel and monitor hashes remain
+`2CA640F7036DA0BC5F9E302EB0576807D22A60F7A4F11CC8ABE8223FA06A08CB` and
+`E974A4110D3705B96D99554757D1A3543E6DF72F962D7937ACFC0B1257CF2F35`,
+respectively.
+
+### `temp-spoofer.cpp` findings
+
+| ID | Verification verdict |
+|---|---|
+| **TS01** | **PARTIAL / BLOCKER.** The source ordering is now record → publish manifest → create and query the task → first mutation. A task-query false negative is safe because lines 511-516 run before any registry, NIC, or disk write. However, `WriteManifest` closes and renames the file without `FlushFileBuffers`, `FILE_FLAG_WRITE_THROUGH`, or `MOVEFILE_WRITE_THROUGH`. Atomic rename is not durable publication. A power loss after the task is armed and after mutations begin can therefore leave a missing/torn manifest that the boot task cannot use. |
+| **TS02** | **PASS for restore scope.** No `RegRestoreKey`, `reg restore`, hive save, or subtree replacement remains. Restore uses only `RegSetValueExW`/`RegDeleteValueW` for recorded values. Manifest integrity defects described below still prevent clearing the complete recovery design. |
+| **TS03** | **PASS.** `ProductId`, `DigitalProductId`, and `DigitalProductId4` are absent from `kValues`; the loader's separate persistent spoofer issue is covered under Part 2. |
+| **TS04** | **FAIL / BLOCKER.** The normal serialization arithmetic is correct: `PoolStr` returns a byte offset, `strBytes` is the WCHAR count times two on Windows, the reader allocates `strBytes / 2`, and restore indexes with `pathOff / 2` and `valueOff / 2`; `dataOff` is byte-based end to end. The integrity and locking claims are not correct. The checksum covers only the record structs—not the header, string pool, original-value data pool, or `nics.txt`. Corrupted original bytes or strings are accepted and then written as the alleged originals. Offset checks do not require even WCHAR offsets or an in-bounds NUL terminator and use overflowable 32-bit addition. `strBytes`/`dataBytes` are unbounded and exact EOF is not checked. Finally, the “session dir = lock” is a check-then-create race: two spoof processes can both pass `GetFileAttributes`, and `CreateDirectoryW`'s result is ignored much later in `WriteManifest`. One run can overwrite the other's manifest after spoofing begins and preserve spoofed values as “original.” |
+| **TS05** | **PARTIAL.** Registry write failures and byte-verification mismatches retain the session and task. Adapter restart failure is suppressed and ignored, after which recovery state is deleted. Thus not every restore failure is retryable. |
+| **TS06** | **PASS for the specifically requested generators.** `InstallDate` is a DWORD Unix time; `InstallTime` and `WinSqmFirstSessionStartTime` are QWORD FILETIME values; WU IDs are 32 unbraced hex characters; GUID generators are limited to GUID-shaped fields; absent binary values are skipped. Restore records and reapplies the original type and bytes. The remaining structured-binary concern is TS12. |
+| **TS07** | **PASS.** `HKLM\HARDWARE` is not represented in the manifest or restore. Its disk-controller writes are volatile/session-only. |
+| **TS08** | **PARTIAL / BLOCKER.** The current no-space action is syntactically valid. `_wpopen` failure, nonzero `_pclose`, or a missing action-string match now fails registration. Exact case-sensitive text matching can still produce a conservative false negative through output formatting/casing, but that path is safe because no mutation has occurred; at worst it leaves a clean machine with a stale task or session lock. The query still does not verify ONSTART, SYSTEM, highest run level, or enabled state. More importantly, a SYSTEM boot task executes `temp-spoofer.exe` and consumes recovery data from a directory writable by `kian`/medium-integrity processes. Replacement/deletion of the executable or session data can execute arbitrary code as SYSTEM or permanently defeat recovery. Put the executable and session under an administrator/SYSTEM-only ACL and verify the complete task definition. |
+| **TS09** | **FAIL.** Restore restarts every currently `Up` adapter, not only adapters recorded as touched. It does avoid enabling disabled/disconnected adapters, but `nics.txt` is not used to scope the command, the PowerShell result is ignored, and failure does not retain retry state. |
+| **TS10** | **PARTIAL / BLOCKER.** The normal path does write → re-read → compare type/size/bytes → bounce → delete/verify session → delete/verify task. The byte comparison itself is not a complete proof: the second `RegQueryValueExW` return code and its returned type/size are ignored. For an originally absent value, failure to open the key is accepted during both restore and verification, so access failure can be mistaken for proven absence and cleanup can proceed. In the no-session branch, stale-task deletion is not query-verified. A crash during `DeleteSession` occurs after original values were verified, so identity is healed, but a partially deleted directory with no manifest makes the boot task fail forever rather than self-clean. |
+| **TS11** | **PASS.** Seed zero is rejected before `DoSpoof`. |
+| **TS12** | **NOT CLEARED.** Exact-value restore removes the former subtree risk, but present `GEN_BINARY` values such as TPM `RandomSeed`/`WindowsAIKHash`, DHCPv6 DUID, NVIDIA `ChipsetMatchID`, and WU validation data are still replaced with unconstrained random bytes of the same length. Length/type preservation is not schema validation. Omit these operational/structured values or provide format-specific generators and consumer validation. |
+
+### Crash-window result
+
+Pre-arm crashes leave the registry unchanged, although they can leave a stale
+session directory that blocks another run. Once a **durable, valid** manifest
+and verified task exist, crashes during value application or value restoration
+are idempotently recoverable. Cleanup ordering also makes a crash after complete
+session deletion recoverable as a stale-task no-op.
+
+There are nevertheless states the boot task does not heal:
+
+1. power loss after arming/applying when the unflushed manifest publication is
+   lost or corrupt;
+2. concurrent spoof runs replacing the original manifest with a snapshot that
+   contains already-spoofed values;
+3. a restore falsely accepting key-open/data-query failure, then deleting its
+   recovery state;
+4. failed adapter restart after the session/task are deleted;
+5. partial session-directory deletion after values are restored leaves a
+   corrupt session and endlessly failing task (identity is restored, but
+   cleanup is not self-healing);
+6. deletion/replacement of the user-writable manifest or SYSTEM task executable.
+
+### Part 2 blockers and machine state
+
+| Item | Verification verdict |
+|---|---|
+| **DLL/injection path** | **PASS for game injection.** The release directory contains `TestDll.dll.off` (854,528 bytes) and no `TestDll.dll`. `run-m1.ps1` explicitly uses that directory as the child working directory. `main.cpp:191-212` loads the driver and completes `INST_IDENTITY_MAP`; the missing DLL then makes lines 214-218 return before `INST_SUBSCRIBE_GAME` and either game `INST_MAP` site. `launch-when-back.ps1:18-29` independently rejects Rust/EasyAntiCheat processes and a restored `TestDll.dll`. `RustClient` was running during verification (PID 14592), so the current wrapper would correctly abort. |
+| **Capture-only loader** | **FAIL / BLOCKER.** The explicit prior correction to compile out `BUILD_SPOOFER` was not made. `TestLoader.vcxproj:186` still defines it for `Release|x64`, the shipped `TestLoader.exe` contains both one-time-registry-spoofer status strings, and `loader.cpp:342-358` can call `spoofer::SpoofAll()` inside `LoadSKLib`—before the missing-DLL return. The current `identity-applied.flag` happens to suppress it, but that mutable marker is not a capture-only binary guarantee. Remove `BUILD_SPOOFER` from this loader configuration, rebuild, and verify the strings/code path are absent. |
+| **`EACRun` task** | **PASS for current neutralization.** The task action is exactly `powershell.exe ... -File C:\Users\kian\Desktop\EAC\eac\admin-task.ps1`; the script reaches unconditional `exit 0` at line 9 before any command consumption. Its latest minute run returned 0. The task remains an unnecessary highest-run-level trigger pointing at a user-writable script, so elevated deletion remains the stronger cleanup, but the present script content is a no-op. |
+| **Stale state / ignore rules** | **PASS.** Neither `cheat\rust-esp\spoof-backup` nor `spoof-session` exists. `.gitignore:73-74` covers both directories. |
+
+### New blocking corrections
+
+1. **HIGH — durable, complete manifest integrity:** checksum/authenticate the
+   header, records, strings, data, and NIC metadata; strictly bounds-check with
+   non-overflowing arithmetic, WCHAR alignment and NUL termination; flush the
+   file and use write-through atomic publication before task creation.
+2. **HIGH — real exclusion:** atomically acquire the session lock (and preferably
+   a named mutex) before capture; reject `ERROR_ALREADY_EXISTS`; serialize
+   spoof/restore so they cannot run concurrently.
+3. **HIGH — fail-closed restore proof:** treat non-`FILE_NOT_FOUND` key/query
+   errors as failure, check the second data query completely, and retain the
+   session/task when required adapter restart fails.
+4. **HIGH — protected recovery chain:** place the task executable and session
+   under SYSTEM/Administrators-only ACLs and verify the task principal, trigger,
+   enabled state, executable, and arguments.
+5. **HIGH — hermetic capture loader:** rebuild the release TestLoader without
+   `BUILD_SPOOFER`; do not rely on `identity-applied.flag`.
+
+VERDICT: NOT READY — blockers: the manifest is neither power-loss durable nor fully checksummed; the session lock is raceable; restore still has silent-success/cleanup paths; the SYSTEM recovery chain is user-writable and incompletely verified; and the capture loader still includes `BUILD_SPOOFER`.
