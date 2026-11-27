@@ -10,6 +10,24 @@ $log = 'C:\Users\kian\Desktop\EAC\eac\launch-when-back.log'
 "=== LAUNCH-WHEN-BACK @ $(Get-Date) ===" | Out-File $log
 function Log([string]$m) { $m | Out-File $log -Append; Write-Host $m }
 
+# READINESS GUARDS (Sol audit): the load must not run while the game or
+# EAC is live - the loader's post-map flow injects TestDll into a running
+# RustClient. The DLL is renamed .off in the release dir (absence makes
+# the loader return cleanly after the identity map), and this guard
+# refuses to even start with the game up.
+$rust = Get-Process RustClient -ErrorAction SilentlyContinue
+$eac = Get-Process EasyAntiCheat* -ErrorAction SilentlyContinue
+if ($rust -or $eac) {
+    Log "[-] ABORT: Rust/EAC is RUNNING. Close the game completely first."
+    Log "    running: $(($rust + $eac | ForEach-Object { $_.Name }) -join ', ')"
+    return
+}
+if (Test-Path "$rel\TestDll.dll") {
+    Log "[-] ABORT: TestDll.dll present in the release dir - rename it to"
+    Log "    TestDll.dll.off first (the capture-only load requires its absence)."
+    return
+}
+
 Log "build: $((Get-Item "$rel\CheatDriver.sys").LastWriteTime) ($((Get-Item "$rel\CheatDriver.sys").Length) bytes)"
 Log "dumps: $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl').CrashDumpEnabled) (2=full)"
 Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\CrashControl' -Name CrashDumpEnabled -Value 2 -Type DWord

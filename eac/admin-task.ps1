@@ -1,16 +1,9 @@
-# runs elevated via the EACAdmin scheduled task: executes the command text
-# from admin-cmd.txt once, guards against overlapping 30s re-fires
-$cmdFile = 'C:\Users\kian\Desktop\EAC\eac\admin-cmd.txt'
-$outFile = 'C:\Users\kian\Desktop\EAC\eac\admin-out.txt'
-
-if (Test-Path $outFile) {
-    $prev = Get-Content $outFile -Raw -ErrorAction SilentlyContinue
-    if ($prev -and $prev -notmatch '__DONE__') { exit 0 }   # instance still running
-}
-if (!(Test-Path $cmdFile)) { exit 0 }
-
-$cmd = Get-Content $cmdFile -Raw
-Remove-Item $cmdFile -Force -ErrorAction SilentlyContinue
-"__RUNNING__" | Out-File $outFile -Encoding utf8
-Invoke-Expression $cmd *>&1 | Out-File $outFile -Encoding utf8 -Append
-"__DONE__" | Add-Content $outFile
+# NEUTRALIZED (Nov 27, Sol readiness audit): this task ran every minute
+# with Invoke-Expression on admin-cmd.txt at highest privilege - a
+# standing arbitrary-command-execution channel contradicting the
+# quiescent-machine assumption. The elevated work goes through the
+# UAC-accepted admin-runner.ps1 process instead. The EACRun scheduled
+# task itself still fires this script every minute; delete that task
+# from an elevated shell with:
+#   schtasks /Delete /TN EACRun /F
+exit 0

@@ -70,3 +70,5 @@ eos_image_*.bin
 live_image_*.bin
 p2*.bin
 eac/uc-downloads/
+cheat/rust-esp/spoof-backup/
+cheat/rust-esp/spoof-session/

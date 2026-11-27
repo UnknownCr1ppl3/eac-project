@@ -757,3 +757,91 @@ Gate 2 closure:
   hardening remains optional.
 
 VERDICT: SAFE TO LOAD
+
+## READINESS AUDIT
+
+**Scope and disposition (2026-11-27).** This is the final static/read-only
+readiness audit requested before the physical-machine test. The user-mode
+spoofer was compiled but was not run in `spoof` or `restore` mode. The kernel
+driver was not rebuilt or loaded. The prior GATE 3 kernel result remains
+intact, but the complete test procedure is **not ready** because the new
+temporary spoofer has recovery/restore blockers and the nominal capture-only
+launch path can inject `TestDll.dll` into an already-running Rust process.
+
+### Part 1 — `temp-spoofer.cpp`
+
+#### Blocking findings
+
+| ID / severity | Finding | Required correction |
+|---|---|---|
+| **TS01 HIGH** | **The crash-safety premise is false.** `DoSpoof` saves the keys, performs every value/NIC/disk write at lines 348-369, and only then creates the recovery task at lines 371-380. A crash, hard hang, or power loss during any write leaves a partial spoof and no boot restore task. “Crash after task creation but during writes” cannot occur in this implementation because there are no writes after task creation. | After all backups have been durably validated, create and independently verify the recovery task **before the first mutation**. Persist an atomic session manifest/phase (`BACKUPS_COMPLETE`, `RESTORE_ARMED`, `APPLYING`, `APPLIED`) and make boot restore idempotent for every phase. |
+| **TS02 HIGH** | **Whole-subtree `reg restore` is destructive replacement, not a merge, and is unsuitable for these hot system trees.** Microsoft documents that `RegRestoreKey` replaces the target key's values and all descendant keys/values. Any value or subkey created by Windows, a driver, Windows Update, NVIDIA, DHCP, TPM, or another application between save and restore is deleted. This includes unrelated state under the very broad `Windows NT\CurrentVersion`, `NVIDIA Corporation\Global`, NIC class-instance, TPM service, and Windows Update trees. Microsoft also documents that restore fails if any descendant handle is open; SYSTEM's backup/restore privileges bypass the ACL issue but do not make hot-key handles disappear. Restores are per-key and nontransactional, so an early key may be replaced before a later hot key fails, leaving mixed state and repeated boot-time rollback attempts. Microsoft explicitly says the save/restore-subtree technique is not recommended because it does not notify clients and can invalidate their handles. | Do not restore hives. Before applying, record only each touched value's existence, exact type, byte count, and bytes in a checksummed manifest. Restore with `RegSetValueEx` or `RegDeleteValue` for those values only. Do not touch unrelated subkeys. Keep the recovery task until every per-value restore and required adapter operation is verified. References: [RegRestoreKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regrestorekeyw), [RegSaveKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regsavekeyw). |
+| **TS03 HIGH** | **Licensing metadata is deliberately corrupted, so the required “must not lose activation” guarantee is not met.** `DigitalProductId` (164 bytes here) and `DigitalProductId4` (1272 bytes here) are structured blobs with internal sizes, strings, key material, IDs, and hashes/checksums; replacing every byte with RNG output preserves only outer length. `ProductId` is a formatted product ID (`00326-10000-00000-AA600` here), not a GUID. The authoritative activation state principally lives in the Software Protection Platform licensing store/digital entitlement, and the machine currently reports `LicenseStatus=1` (licensed), so randomizing these values is not proof of immediate deactivation. It is nevertheless invalid live licensing metadata that SPP/licensing clients can parse or validate; there is no basis to guarantee that a live validation will ignore it, especially when the restore itself is unreliable under TS02. | Remove `ProductId`, `DigitalProductId`, and `DigitalProductId4` from the spoof surface. Do not synthesize licensing blobs unless a supported producer creates a structurally valid, internally consistent blob; for this temporary tool, omission is the safe fix. |
+| **TS04 HIGH** | **Original identity can be lost by a second run or stale/incomplete backup state.** There is no active-session lock or “already spoofed” refusal. `/y` overwrites the only backup, so running `spoof` twice can replace the real snapshot with a spoofed snapshot. A successful save does not remove an old `.absent` marker, while restore gives the marker precedence. Missing backup files are silently treated as successful restores. `DoRestore` recomputes a dynamic key list instead of restoring a recorded manifest. The checked-in/current `spoof-backup\SOFTWARE_Microsoft_Cryptography.hiv` is zero bytes, yet `status` reports it as “1 key tree saved”; no hive validation exists. | Use a fresh non-overwriting session directory, exclusive process/session lock, immutable manifest, per-file hashes/sizes, and an atomic `COMPLETE` marker. Refuse a new spoof while any active/recoverable session exists. Delete stale absence markers after a successful save. Restore exactly the manifest, and treat every missing/zero/corrupt required record as failure rather than success. Remove the tracked zero-byte pseudo-backup. |
+| **TS05 HIGH** | **Task-registration rollback can strand the spoof.** On a task-query mismatch, `RegisterBootRestore` deletes the task before returning false; `DoSpoof` then calls `DoRestore`, but ignores its result and returns. If any restore fails for the reasons in TS02, the backups remain but the automatic task is gone. The same ordering makes a verification false negative unsafe rather than merely conservative. | Never unregister the recovery task until rollback/restore has been fully verified. Propagate rollback failure distinctly and leave a valid retry task armed. |
+
+#### Additional correctness findings
+
+| ID / severity | Finding | Required correction |
+|---|---|---|
+| **TS06 MEDIUM** | **Types may be nominally preserved for some values, but formats and timestamp units are not.** `KIND_UNIQUE` always writes `REG_SZ` without reading the old type and emits a brace-wrapped GUID for fields that are not GUIDs (`ProductId`, Windows Update `AccountDomainSid`, and NVIDIA `ChipsetMatchID`). Binary length is preserved only when an existing nonempty `REG_BINARY` is present; an absent or differently typed value becomes an arbitrary 16-byte blob, which is not a valid default for TPM AIK/ODUID or other structured fields. `InstallDate` is conventionally a `REG_DWORD` Unix timestamp (although this machine's current value is already an unusual `REG_QWORD`); the code forces `REG_QWORD`. `InstallTime` is a 64-bit Windows `FILETIME`, and `WinSqmFirstSessionStartTime` is likewise not a Unix-seconds QWORD, but `RandomTimestamp` writes Unix seconds to all three. | Query and enforce each value's actual schema. Preserve the original type when that is the contract; generate `InstallDate` as 32-bit Unix seconds and `InstallTime` as `(unix + 11644473600) * 10000000`. Do not create absent structured values with a generic 16-byte fallback. Use format-specific generators rather than `KIND_UNIQUE`. |
+| **TS07 MEDIUM** | **The disk-controller backup cannot provide the claimed round trip.** `HKLM\HARDWARE` is volatile and rebuilt during hardware enumeration. Microsoft documents that `RegSaveKey` saves only nonvolatile keys. The configured `...\MultifunctionAdapter\0\DiskController` key exists on this machine, so it cannot be relied on as a normal saved/restored hive. If saving fails, spoof aborts safely before applying; if volatile content is omitted, the backup is not byte exact. At the next boot PnP rebuilds this surface before the Task Scheduler service starts, so it already self-heals and should not be restored from the prior boot. | Exclude `HKLM\HARDWARE` from hive/value restoration. If this session-only write is retained, explicitly treat it as volatile and rely on boot enumeration to regenerate it. |
+| **TS08 MEDIUM** | **The scheduled-task command is syntactically valid only for the current no-space path, but verification/ordering is weaker than claimed.** The current path (`C:\Users\kian\Desktop\EAC\cheat\rust-esp\temp-spoofer.exe`) has no spaces, and `/TR "<path> restore"` is valid. Searching for the ASCII path and `restore` is locale-independent enough on this machine; a normal mismatch produces a rollback attempt. However, `_wpopen` failure is accepted as success, `_pclose` status is ignored, and the query does not verify ONSTART or SYSTEM. Boot triggers run when the Task Scheduler service starts, not before PnP/networking or all early registry consumers, so “long before” is not guaranteed. The SYSTEM action and backups also live in a user-writable directory. | Use the Task Scheduler COM API to register and then verify executable, arguments, SYSTEM principal, boot trigger, and enabled state. Treat query failure as failure while preserving recovery per TS05. Put the executable, manifest, and backups in an administrator/SYSTEM-only directory. |
+| **TS09 MEDIUM** | **Adapter recovery is neither scoped nor verified.** Restore restarts every adapter whose status is not exactly `Disconnected`, rather than only adapters whose `NetworkAddress` was changed. This can attempt disabled/virtual adapters, while changed but currently disconnected adapters are skipped and can retain the spoofed live MAC. PowerShell and every per-adapter error are suppressed; backups and the task are then deleted even if restart failed. A failed restart can interrupt networking, and a skipped/failed adapter may keep the spoofed live MAC until another restart/reboot, although the restored registry value should apply on the following clean boot. | Record the exact modified adapter IDs and original administrative state. Restart only touched adapters that were originally enabled, after the networking stack is ready; collect and verify each result. Never enable an adapter that was disabled. Keep retry state if any required restart fails. |
+| **TS10 MEDIUM** | **Other cleanup is reported successful without verification.** `rmdir` and task deletion return codes are ignored. If backup deletion succeeds but task deletion fails, the task runs on every boot, treats all missing backups as successful, and bounces adapters repeatedly. | Check cleanup return codes. Make the task self-disable only after verified restore, then remove data, then verify task deletion. Missing required backup state must not be a successful restore. |
+| **TS11 LOW** | **Seed determinism is conditional, not absolute.** For a fixed nonzero seed and unchanged key topology/value types/binary sizes, all generated data—including `RandomTimestamp`—comes from the xorshift state and is deterministic. There is no timestamp wall-clock read in value generation. Explicit seed `0`, however, is replaced by `GetTickCount64` while the program prints seed zero. Dynamic parent availability, binary lengths, NIC instances, and disk subkeys change how many RNG outputs are consumed, so the same seed on a changed machine does not imply the same full identity. | Reject seed zero or map it to a documented fixed state, and derive each value independently from `(seed, stable value ID)` rather than consuming one topology-dependent stream. |
+| **TS12 LOW** | **No listed value is itself a boot-loader/driver-start control, but several are operational state.** `SystemInformation` values are persistent inventory, TPM values affect attestation, and `Dhcpv6DUID` affects DHCPv6 identity; malformed data can break those functions even though it is not expected to prevent NT boot. `HKLM\HARDWARE` disk identifiers are volatile and are rebuilt by PnP. The larger boot risk comes from replacing unrelated descendants under broad keys, not from these named values alone. | Restrict restore to exact values and use schema-valid data; omit TPM, licensing, and structured network values unless there is a validated generator and consumer test. |
+
+#### Crash and failure matrix
+
+* **Crash during `reg save`:** all saves precede all mutations, so this specific
+  case leaves the registry unchanged. Microsoft documents that a partially
+  saved file is corrupt and later load/restore calls fail. That is a clean
+  reason to reject the backup, not a valid recovery file; the current code does
+  not validate it.
+* **Crash during value/NIC/disk writes:** **unsafe**—partial spoof, backups
+  present, no task yet (TS01).
+* **Crash after task creation:** all writes have already finished. The task and
+  backups should survive, but successful recovery still depends on the
+  unreliable broad restores.
+* **Crash during restore:** cleanup has not run, so the task/backups normally
+  remain and another boot retries. There is no transaction across keys,
+  however, so some trees may already have been replaced and will be replaced
+  again on every retry.
+* **Task verification false negative:** intended behavior is abort plus
+  rollback, but deleting the task before proving rollback makes failure unsafe
+  (TS05). A pipe-open failure is instead a false positive and is accepted.
+
+#### Compile/runtime sanity
+
+* **PASS (compile only):** `temp-spoofer.cpp` compiled cleanly as x64 C++17 with
+  `/O2 /MT /W4 /WX /DUNICODE /D_UNICODE`; there were no warnings or errors.
+  The produced audit binary was 224,768 bytes, matching the shipped binary's
+  size. Different linker/build metadata produced a different hash, so this is
+  not a reproducible-binary identity assertion.
+* The wide Win32 APIs, `_wsystem`, `_wpopen`, and current Unicode path are
+  compile-correct. The present path is below `MAX_PATH`; `InitPaths` does not
+  detect a future `GetModuleFileNameW` truncation. Runtime safety is blocked by
+  the state-machine and registry semantics above, not by a compiler defect.
+* Current pre-test state has **no** `TempSpooferRestore` task. The backup folder
+  contains only the tracked zero-byte pseudo-hive described in TS04; this is
+  not a valid active recovery set.
+
+### Part 2 — cleared-stack readiness verification
+
+| Item | Result |
+|---|---|
+| **GATE 3 kernel binary** | **CONFIRMED UNCHANGED.** `refs\CheatDriver\x64\Release\CheatDriver.sys` is 430,080 bytes, last written **2026-11-27 14:41:03 +02:00**, SHA-256 `2CA640F7036DA0BC5F9E302EB0576807D22A60F7A4F11CC8ABE8223FA06A08CB`. |
+| **Kernel source mtimes** | **CONFIRMED.** Across `SKLib\SKLib-v\src` and the actual driver path `CheatDriver\src`, 34 files were checked and none is newer than 15:00. Latest SKLib-v source: `VTx.cpp` at 14:32:19; latest driver source: `comms.cpp` at 14:40:33. The worktree was clean before this audit append, and the post-GATE commit did not change those kernel source paths. |
+| **Probe monitor** | **CONFIRMED UNCHANGED SINCE GATE 3.** Source `cheat\rust-esp\eac-probe-monitor.cpp`: 14:40:20, 11,767 bytes. Binary: 14:41:12, 176,640 bytes, SHA-256 `E974A4110D3705B96D99554757D1A3543E6DF72F962D7937ACFC0B1257CF2F35`. |
+| **Launch wrapper and diagnostics** | **PARTIAL PASS.** `launch-when-back.ps1` was read end to end. It sets `CrashDumpEnabled=2` before loading and invokes `eac\run-m1.ps1`. `run-m1.ps1` starts the 14:34:58 `TestLoader.exe`, captures stdout/stderr breadcrumbs, and the loader contains the stage-polling watchdog. That watchdog is diagnostic logging, not a recovery watchdog. Neither script invokes `VBoxManage`, starts a VM, or starts `VBoxSup`. |
+| **Launch is capture-only** | **FAIL / BLOCKER.** The release directory contains `TestDll.dll`. After the `Mapped identity` line that makes `run-m1.ps1` break its wait loop, `TestLoader.exe` reads that DLL and, if `RustClient.exe` exists, issues `INST_MAP` into it (`TestLoader\main.cpp:214-264`) before the script's five-second delayed kill. `RustClient.exe` is running now (PID 3984), so executing the launch wrapper in the current state can inject the internal DLL. The wrapper's “NO ESP/game injection yet” statement is false. Build/use a dedicated load-and-vmcall probe binary with all game subscription/map/shadow code compiled out, and make the wrapper refuse to proceed if Rust/EAC is running. Also compile out the loader's `BUILD_SPOOFER` registry path rather than relying on the present `identity-applied.flag`. |
+| **VBox and dumps** | **CONFIRMED.** `VBoxSup` is `Stopped`, startup type `Manual`. `CrashDumpEnabled=2`. The reviewed launch path does not touch VirtualBox. |
+| **No auto-load tasks** | **DISCREPANCY.** There is no direct TempSpoofer/HV/VBox boot task, but a ready task `\EACRun` exists and triggers every minute. It runs `eac\admin-task.ps1` at highest available interactive privilege; that script can consume `admin-cmd.txt` and uses `Invoke-Expression`. Its current command is harmless (`echo channel2-ok`). The stale `admin-out.txt` lacks the current script's `__DONE__` marker, so the guard presently makes each invocation exit before consuming that command; nevertheless, the task is live and becomes an arbitrary privileged command runner if that output file is cleared/fixed. The existing output also records an earlier command that configured and started `VBoxSup`. Therefore the blanket “no auto-load tasks” statement is false. Disable/remove the task after confirming it is no longer needed, or at minimum stop the minute trigger and use explicit one-shot invocation. |
+
+The static GATE 3 conclusion remains **safe to load for the audited kernel and
+supplied monitor contract**. It does not clear the new user-mode spoofer's
+restore design, and it does not clear the release TestLoader's game-injection
+behavior.
+
+VERDICT: NOT READY — blockers: TS01-TS05 in `temp-spoofer.cpp`; the launch path can inject `TestDll.dll` into the currently running Rust process; and the minute-triggered privileged `EACRun` task contradicts the assumed quiescent machine state.
