@@ -210,17 +210,31 @@ static bool RecordValue(Session& s, HKEY root, const wchar_t* path, const wchar_
     r.gen = (unsigned int)gen;
 
     HKEY k;
-    if (RegOpenKeyExW(root, path, 0, KEY_READ, &k) != ERROR_SUCCESS) {
-        r.exists = 0;
-        s.records.push_back(r);
-        return true;
+    LONG openRc = RegOpenKeyExW(root, path, 0, KEY_READ, &k);
+    if (openRc != ERROR_SUCCESS) {
+        // Sol READINESS CLOSED: only not-found proves the key (and thus
+        // the value) is absent; access/transient failures must ABORT
+        // the capture - recording "absent" for an uncapturable original
+        // means a later restore would DELETE a real value
+        if (openRc == ERROR_FILE_NOT_FOUND || openRc == ERROR_PATH_NOT_FOUND) {
+            r.exists = 0;
+            s.records.push_back(r);
+            return true;
+        }
+        return false;
     }
     DWORD type = 0, size = 0;
-    if (RegQueryValueExW(k, value, nullptr, &type, nullptr, &size) != ERROR_SUCCESS) {
-        r.exists = 0;
+    LONG q1 = RegQueryValueExW(k, value, nullptr, &type, nullptr, &size);
+    if (q1 != ERROR_SUCCESS) {
+        // same discipline: only FILE_NOT_FOUND proves absence
+        if (q1 == ERROR_FILE_NOT_FOUND) {
+            r.exists = 0;
+            RegCloseKey(k);
+            s.records.push_back(r);
+            return true;
+        }
         RegCloseKey(k);
-        s.records.push_back(r);
-        return true;
+        return false;
     }
     r.exists = 1;
     r.type = type;
@@ -714,7 +728,9 @@ static int DoRestore() {
             }
         }
         else {
-            if (q == ERROR_SUCCESS) mismatched++;
+            // Sol READINESS CLOSED: only FILE_NOT_FOUND proves the value
+            // is absent; access/IO/handle failures are mismatches
+            if (q == ERROR_SUCCESS || q != ERROR_FILE_NOT_FOUND) mismatched++;
         }
         RegCloseKey(k);
     }

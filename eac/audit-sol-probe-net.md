@@ -986,3 +986,51 @@ one ordinary concurrent invocation can destroy the live lock, and registry
 error handling can still discard recovery state without proving restoration.
 
 VERDICT: NOT READY — blockers: the no-manifest self-clean defeats the session lock and `restore` is unserialized; absent-value registry errors and failed NIC capture can still be accepted before recovery state is discarded.
+
+## READINESS CLOSED
+
+**Closing static verification (2026-11-27).** The mutex and session-directory
+race fixes are correct, and the NIC mutation set is now scoped to captured
+instances. Two fail-open registry paths from the original blockers remain,
+however, so this source is not ready for the user test yet.
+
+### Per-blocker verdicts
+
+| Blocker | Closing verdict |
+|---|---|
+| **No-manifest cleanup deleting a concurrent spoof's live lock** | **PASS.** `DoSpoof` acquires `Global\TempSpooferSession` before session inspection and holds it through completion. If `CreateDirectoryW(session)` reports `ERROR_ALREADY_EXISTS`, spoof refuses whether or not `manifest.bin` exists; it does not delete that pre-existing directory. `DoSpoof` still deletes its *own newly created* pre-mutation session on capture/manifest/task-arm failure, but that is safe while the same mutex is held. |
+| **Restore not serialized against spoof** | **PASS.** Both commands acquire the same mutex at entry. Every return after successful acquisition releases and closes it; the only unreleased early returns are the acquisition-failure paths, which own no mutex. A second spoof or restore either acquires only after the first command releases, or times out after ten seconds without inspecting or changing session state. There is no remaining current-build interleaving in which invocation B deletes invocation A's live session directory. |
+| **Absent-value errors accepted as successful restoration** | **PARTIAL / BLOCKER.** The `RegOpenKeyExW` handling in both the restore and verification loops is now correct: only `ERROR_FILE_NOT_FOUND` or `ERROR_PATH_NOT_FOUND` is accepted as proof that a key cannot contain the value; every other open error increments `failed`/`mismatched`. Those are the complete not-found classes to accept here (a missing registry subkey normally reports `ERROR_FILE_NOT_FOUND`; `ERROR_PATH_NOT_FOUND` is also a valid missing-path result). The subsequent absent-value verification is still fail-open, though: at lines 716-718, when `r.exists == 0`, every `RegQueryValueExW` result other than `ERROR_SUCCESS` is accepted as absence. Only `ERROR_FILE_NOT_FOUND` proves that the value is absent; access, handle, I/O, or other query failures must increment `mismatched` and retain the session/task. |
+| **Failed NIC capture not preventing mutation** | **PARTIAL / BLOCKER.** Both caller loops now abort on a `false` return from `RecordValue`, and the apply loop correctly iterates only `s.touchedNics`, not `0000`-`0099`. But `RecordValue` itself still returns `true` and records `exists = 0` for **every** `RegOpenKeyExW` failure (lines 213-216) and every initial `RegQueryValueExW` failure (lines 219-223). Thus an access/transient capture error can be represented as “originally absent”; the NIC is then appended to `touchedNics` (or a fixed `kValues` entry is applied), a later set can succeed, and restore will delete rather than restore the uncaptured original. `RecordValue` must return `false` for every non-not-found open/query error and treat only a genuine missing key/value as `exists = 0`. |
+
+### Requested concurrency checks
+
+* `Global\` is appropriate for serialization across interactive sessions and
+  the SYSTEM boot task. Creating a global mutex does not require
+  `SeCreateGlobalPrivilege` (that namespace privilege requirement applies to
+  global file-mapping and symbolic-link creation). The default object DACL is
+  adequate for the stated elevated-administrator/SYSTEM use; an explicit
+  SYSTEM/Administrators DACL would only be hardening against namespace/DACL
+  interference outside the stated non-adversarial model.
+* Accepting `WAIT_ABANDONED` is correct. The kernel has transferred mutex
+  ownership to the waiter; durable session state remains authoritative. A dead
+  spoof holder leaves either no manifest and no mutation, or a durable manifest
+  usable by restore. A dead restore holder leaves the manifest for idempotent
+  retry unless it had already completed and verified restoration before
+  deleting it. The SYSTEM boot restore can therefore proceed after an
+  abandoned interactive holder.
+* End-to-end race trace: while spoof A owns the mutex, spoof/restore B cannot
+  inspect or delete `session`. If A releases within ten seconds, B observes the
+  completed on-disk state; a second spoof refuses the active session and a
+  restore processes it. If A does not release, B times out and makes no state
+  change. If A dies, B acquires abandoned ownership and resolves the disk state.
+
+### Remaining findings
+
+The earlier malformed-manifest parser hardening and same-build recovery-copy
+ordering observations remain nonblocking under the stated protected,
+single-user test model. No additional current-build double-click race was
+found. The two registry fail-open paths above can still lose an original value
+or discard recovery state without proving absence and are test blockers.
+
+VERDICT: NOT READY — blockers: `RecordValue` still converts non-not-found capture errors into “originally absent,” and absent-value verification still accepts every `RegQueryValueExW` failure as proof of absence.
