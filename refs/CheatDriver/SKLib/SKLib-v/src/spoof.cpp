@@ -10,9 +10,12 @@
 // dead by 20:53. Re-enable one module at a time after its audit findings
 // are fixed, with the user awake and crash dumps on.
 //
-// Keeping: smbios (EPT shadow, live-verified 16:45), tpm (per-caller
-// deny, live-verified), plus the one-time registry identity (already
-// applied and persisted - no runtime code path).
+// 27 Nov ~19:30 (operator decision): identity this session comes from the
+// friend's spoofer (SMBIOS raw table patched, MachineGuid set, EDID done).
+// The HV loads with pure stealth only - layering our smbios EPT shadow or
+// TPM deny on top would rewrite identity values mid-session and create
+// raw-table/registry/mssmbios cross-path inconsistencies. The one-time
+// registry identity is skipped by the loader (identity-applied.flag).
 #define SPOOF_ENABLE_DISKS 0
 #define SPOOF_ENABLE_NICS 0
 // 27 Nov 12:00 boot-loop post-mortem: the first-run disk walk wrote the
@@ -31,6 +34,8 @@
 #define SPOOF_ENABLE_USB 0
 #define SPOOF_ENABLE_EFI 0
 #define SPOOF_ENABLE_GPU 0
+#define SPOOF_ENABLE_SMBIOS 0
+#define SPOOF_ENABLE_TPM 0
 
 DWORD64 spoofer::seed = 0;
 
@@ -81,8 +86,10 @@ NTSTATUS spoofer::SpoofAll(DWORD64 _seed)
 		DbgMsg("[SPOOFER] usb module failed - continuing");
 #endif
 	SKLib::pUserInfo->spoofStage = 6;
+#if SPOOF_ENABLE_SMBIOS
 	if (!smbios::Spoof(_seed))
 		DbgMsg("[SPOOFER] smbios module failed - continuing");
+#endif
 #if SPOOF_ENABLE_EFI
 	SKLib::pUserInfo->spoofStage = 7;
 	if (!efi::Spoof(_seed))
@@ -95,9 +102,11 @@ NTSTATUS spoofer::SpoofAll(DWORD64 _seed)
 			"the current nvlddmkm build is expected - GPU UUID stays real)");
 #endif
 	SKLib::pUserInfo->spoofStage = 9;
+#if SPOOF_ENABLE_TPM
 	// TPM hide is best-effort: machines/drivers without the TPM driver
 	// objects must not fail the whole spoofer over it
 	tpm::Spoof();
+#endif
 	SKLib::pUserInfo->spoofStage = 10;
 	return STATUS_SUCCESS;
 }
