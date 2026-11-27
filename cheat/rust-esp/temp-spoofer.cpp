@@ -118,6 +118,22 @@ static void InitPaths() {
     g_sessionDir = g_taskDir + L"\\session";
 }
 
+// Global named mutex: serializes spoof vs restore vs spoof (Sol
+// READINESS FINAL). Kernel-managed, auto-released if a holder dies.
+static HANDLE AcquireOpLock() {
+    HANDLE m = CreateMutexW(nullptr, FALSE, L"Global\\TempSpooferSession");
+    if (!m) return nullptr;
+    DWORD w = WaitForSingleObject(m, 10000);
+    if (w != WAIT_OBJECT_0 && w != WAIT_ABANDONED) {
+        CloseHandle(m);
+        return nullptr;
+    }
+    return m;   // caller releases + closes
+}
+static void ReleaseOpLock(HANDLE m) {
+    if (m) { ReleaseMutex(m); CloseHandle(m); }
+}
+
 static void UnregisterBootRestore();
 static int DoRestore();
 
@@ -472,58 +488,70 @@ static void SpoofDiskControllers() {
 static int DoSpoof(unsigned long seed) {
     SeedRng(seed);
 
+    HANDLE lock = AcquireOpLock();
+    if (!lock) { wprintf(L"[-] another temp-spoofer operation is running\n"); return 2; }
+
     // TS04/TS08: Program Files home + self-copy for the SYSTEM task
     if (!EnsureTaskDir() || !CopySelfToTaskDir()) {
         wprintf(L"[-] could not prepare %s (run elevated?)\n", g_taskDir.c_str());
+        ReleaseOpLock(lock);
         return 2;
     }
 
-    // TS04: CreateDirectoryW IS the atomic lock - the loser aborts clean
+    // TS04: CreateDirectoryW IS the atomic lock. An existing directory
+    // is NEVER deleted here (Sol READINESS FINAL: the self-clean+retry
+    // could destroy a concurrent spoof's live lock) - an ambiguous state
+    // is refused; `restore` (holding the same mutex) is the only deleter.
     if (!CreateDirectoryW(g_sessionDir.c_str(), nullptr)) {
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             if (GetFileAttributesW((g_sessionDir + L"\\manifest.bin").c_str()) != INVALID_FILE_ATTRIBUTES) {
                 wprintf(L"[-] an active spoof session exists - run restore first\n");
             }
             else {
-                // a session dir without a manifest = a post-restore
-                // cleanup remainder (TS10): heal it and retry once
-                DeleteSession();
-                if (!CreateDirectoryW(g_sessionDir.c_str(), nullptr)) {
-                    wprintf(L"[-] session lock held - run restore first\n");
-                    return 2;
-                }
-                wprintf(L"[*] cleaned a stale session remainder; proceeding\n");
+                wprintf(L"[-] session lock exists without a manifest (a prior cleanup remainder\n");
+                wprintf(L"    or an in-flight capture) - run restore to resolve it\n");
             }
         }
         else {
             wprintf(L"[-] could not create the session dir (%lu)\n", GetLastError());
-            return 2;
         }
+        ReleaseOpLock(lock);
+        return 2;
     }
 
     Session s;
     wprintf(L"[*] recording original values into the manifest...\n");
+    // ANY capture failure aborts (Sol READINESS FINAL: a failed NIC
+    // capture must not leave a value that gets mutated but never
+    // restored) - nothing has been mutated at this point
+    bool captured = true;
     for (const auto& v : kValues)
-        if (!RecordValue(s, v.root, v.path, v.value, v.gen)) {
-            DeleteSession();
-            return 2;
-        }
-    for (int i = 0; i < 100; i++) {
-        wchar_t inst[8];
-        swprintf_s(inst, L"%04d", i);
-        std::wstring p = std::wstring(kNicClassPath) + L"\\" + inst;
-        HKEY k;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, p.c_str(), 0, KEY_READ, &k) == ERROR_SUCCESS) {
-            RegCloseKey(k);
-            if (RecordValue(s, HKEY_LOCAL_MACHINE, p.c_str(), L"NetworkAddress", GEN_MAC))
+        if (!RecordValue(s, v.root, v.path, v.value, v.gen)) { captured = false; break; }
+    if (captured) {
+        for (int i = 0; i < 100; i++) {
+            wchar_t inst[8];
+            swprintf_s(inst, L"%04d", i);
+            std::wstring p = std::wstring(kNicClassPath) + L"\\" + inst;
+            HKEY k;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, p.c_str(), 0, KEY_READ, &k) == ERROR_SUCCESS) {
+                RegCloseKey(k);
+                if (!RecordValue(s, HKEY_LOCAL_MACHINE, p.c_str(), L"NetworkAddress", GEN_MAC)) { captured = false; break; }
                 s.touchedNics.push_back(inst);
+            }
         }
+    }
+    if (!captured) {
+        wprintf(L"[-] value capture failed - nothing mutated, aborting\n");
+        DeleteSession();
+        ReleaseOpLock(lock);
+        return 2;
     }
 
     // durable, atomic manifest publication (TS01/TS04)
     if (!WriteManifest(s)) {
         wprintf(L"[-] manifest write failed - nothing mutated, aborting\n");
         DeleteSession();
+        ReleaseOpLock(lock);
         return 2;
     }
 
@@ -546,6 +574,7 @@ static int DoSpoof(unsigned long seed) {
         wprintf(L"    (nothing was mutated; cleaning up)\n");
         DeleteSession();
         UnregisterBootRestore();
+        ReleaseOpLock(lock);
         return 2;
     }
 
@@ -556,9 +585,10 @@ static int DoSpoof(unsigned long seed) {
         if (ApplyValue(v.root, v.path, v.value, v.gen)) applied++;
         else skipped++;
     }
-    for (int i = 0; i < 100; i++) {
-        wchar_t inst[8];
-        swprintf_s(inst, L"%04d", i);
+    // NIC apply: ONLY the instances recorded in the manifest (Sol
+    // READINESS FINAL: writing all 100 instances would mutate NICs whose
+    // original state was never captured)
+    for (auto& inst : s.touchedNics) {
         std::wstring p = std::wstring(kNicClassPath) + L"\\" + inst;
         HKEY k;
         if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, p.c_str(), 0, KEY_SET_VALUE, &k) == ERROR_SUCCESS) {
@@ -574,10 +604,15 @@ static int DoSpoof(unsigned long seed) {
     wprintf(L"[+] spoof applied: %d values written, %d skipped\n", applied, skipped);
     wprintf(L"[+] TEMP: the next RESTART reverts to the real HWID automatically\n");
     wprintf(L"[+] manual revert (same thing, now): temp-spoofer.exe restore\n");
+    ReleaseOpLock(lock);
     return 0;
 }
 
 static int DoRestore() {
+    // serialized against spoof and other restores (Sol READINESS FINAL)
+    HANDLE lock = AcquireOpLock();
+    if (!lock) { wprintf(L"[-] another temp-spoofer operation is running\n"); return 2; }
+
     bool sessionExists = GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES;
     bool manifestExists = sessionExists
         && GetFileAttributesW((g_sessionDir + L"\\manifest.bin").c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -592,11 +627,13 @@ static int DoRestore() {
             if (TaskExists()) {
                 wprintf(L"[-] stale task removal failed - remove manually:\n");
                 wprintf(L"    schtasks /Delete /TN %s /F\n", kRestoreTaskName);
+                ReleaseOpLock(lock);
                 return 2;
             }
             wprintf(L"[+] stale boot task removed (verified)\n");
         }
         wprintf(L"[+] no active session\n");
+        ReleaseOpLock(lock);
         return 0;
     }
 
@@ -605,6 +642,7 @@ static int DoRestore() {
         // TS04: corrupt manifest = FAILURE (never silent success)
         wprintf(L"[-] session manifest unreadable/corrupt - NOT cleaned\n");
         wprintf(L"    the boot task stays armed for retry after fixing the manifest\n");
+        ReleaseOpLock(lock);
         return 2;
     }
 
@@ -614,8 +652,15 @@ static int DoRestore() {
         HKEY k;
         const wchar_t* path = (const wchar_t*)((const char*)s.strPool.data() + r.pathOff);
         const wchar_t* value = (const wchar_t*)((const char*)s.strPool.data() + r.valueOff);
-        if (RegOpenKeyExW(r.root, path, 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) {
-            if (r.exists) failed++;
+        LONG openRc = RegOpenKeyExW(r.root, path, 0, KEY_SET_VALUE, &k);
+        if (openRc != ERROR_SUCCESS) {
+            // Sol READINESS FINAL: only NOT-FOUND errors prove absence;
+            // access-denied etc. are failures, not "already gone"
+            if (openRc == ERROR_FILE_NOT_FOUND || openRc == ERROR_PATH_NOT_FOUND) {
+                if (r.exists) failed++;   // the key vanished since capture
+                continue;
+            }
+            failed++;
             continue;
         }
         LONG rc;
@@ -631,6 +676,7 @@ static int DoRestore() {
     }
     if (failed) {
         wprintf(L"[-] %d restores FAILED - session + boot task KEPT (retry: restore)\n", failed);
+        ReleaseOpLock(lock);
         return 2;
     }
 
@@ -640,8 +686,14 @@ static int DoRestore() {
         HKEY k;
         const wchar_t* path = (const wchar_t*)((const char*)s.strPool.data() + r.pathOff);
         const wchar_t* value = (const wchar_t*)((const char*)s.strPool.data() + r.valueOff);
-        if (RegOpenKeyExW(r.root, path, 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) {
-            if (r.exists) mismatched++;
+        LONG openRc = RegOpenKeyExW(r.root, path, 0, KEY_QUERY_VALUE, &k);
+        if (openRc != ERROR_SUCCESS) {
+            // only not-found proves absence; anything else is a failure
+            if (openRc == ERROR_FILE_NOT_FOUND || openRc == ERROR_PATH_NOT_FOUND) {
+                if (r.exists) mismatched++;
+                continue;
+            }
+            mismatched++;
             continue;
         }
         DWORD type = 0, size = 0;
@@ -668,6 +720,7 @@ static int DoRestore() {
     }
     if (mismatched) {
         wprintf(L"[-] %d values did not verify after restore - session KEPT\n", mismatched);
+        ReleaseOpLock(lock);
         return 2;
     }
     wprintf(L"[+] all %zu values verified byte-exact\n", s.records.size());
@@ -694,15 +747,18 @@ static int DoRestore() {
     DeleteSession();
     if (GetFileAttributesW(g_sessionDir.c_str()) != INVALID_FILE_ATTRIBUTES) {
         wprintf(L"[-] session dir removal failed - manual delete needed\n");
+        ReleaseOpLock(lock);
         return 2;
     }
     UnregisterBootRestore();
     if (TaskExists()) {
         wprintf(L"[-] boot task removal failed - remove manually:\n");
         wprintf(L"    schtasks /Delete /TN %s /F\n", kRestoreTaskName);
+        ReleaseOpLock(lock);
         return 2;
     }
     wprintf(L"[+] machine restored + verified; session and boot task cleaned\n");
+    ReleaseOpLock(lock);
     return 0;
 }
 

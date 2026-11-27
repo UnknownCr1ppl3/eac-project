@@ -923,3 +923,66 @@ There are nevertheless states the boot task does not heal:
    `BUILD_SPOOFER`; do not rely on `identity-applied.flag`.
 
 VERDICT: NOT READY — blockers: the manifest is neither power-loss durable nor fully checksummed; the session lock is raceable; restore still has silent-success/cleanup paths; the SYSTEM recovery chain is user-writable and incompletely verified; and the capture loader still includes `BUILD_SPOOFER`.
+
+## READINESS FINAL
+
+**Round 3 static verification (2026-11-27).** No solution build was run and
+nothing was loaded or executed. The durability, Program Files placement,
+structured-binary removal, and release-loader changes are real. The audit
+cannot close yet, however: the no-manifest self-clean path defeats the new
+directory lock, `spoof` and `restore` are not mutually excluded, and two
+fail-open registry paths can still leave an applied value without a usable
+backup or accept an unverified restore.
+
+### Per-blocker verdicts
+
+| Blocker | Final verdict |
+|---|---|
+| **Manifest durability / integrity** | **PASS for the normal power-loss sequence; parser hardening remains incomplete.** `WriteManifest` opens the temporary file with `FILE_FLAG_WRITE_THROUGH`, writes every body section, calls `FlushFileBuffers`, closes it, then publishes it with `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING \| MOVEFILE_WRITE_THROUGH)`. The task is created only afterward. Under the documented local-filesystem semantics, there is no software/power-loss window after the first mutation in which this sequence has returned success but the published manifest was never durable. A pre-publication failure leaves no mutation; a post-publication/pre-arm failure leaves a durable manifest but no mutation. Once armed, loss requires later deletion/corruption, filesystem/device failure, or the concurrency defects below—not an ordering window. The body checksum now covers records, string bytes, and original-data bytes. |
+| **Session race / exclusion** | **FAIL / BLOCKER.** `CreateDirectoryW` is atomic, and the retry is bounded to one attempt, so it cannot loop forever. The loser is nevertheless unsafe. Process A can create `session` and still be recording, before `manifest.bin` exists. Process B receives `ERROR_ALREADY_EXISTS`, sees no manifest, calls `DeleteSession`, and can create the directory itself. It has deleted A's live lock; A can subsequently publish into B's directory and both processes can reach task registration/mutation. Independently, `DoRestore` acquires no common lock. It can read and delete A's newly published manifest/task before A mutates, after which A can arm/mutate against deleted recovery state. Use a SYSTEM/Administrators-accessible named mutex (or equivalent atomic operation lock) around **both** `DoSpoof` and `DoRestore`, acquired before self-copy/session inspection; only perform no-manifest self-clean while holding it. Without such serialization, an existing no-manifest directory must be treated as busy, not stale. |
+| **Silent-success / cleanup** | **FAIL / BLOCKER.** The second data query now checks its return and final size, stale-task deletion is query-verified, corrupt manifests remain armed, and post-verified partial directory cleanup is self-healing. Two fail-open paths remain. First, for an originally absent value, both restore (`617-620`) and verification (`643-645`) accept **every** `RegOpenKeyExW` failure; `ACCESS_DENIED` can therefore be treated as proof of absence and recovery state deleted while the spoofed value remains. Likewise, the absent-value query path treats every non-success as absence rather than allowing only `ERROR_FILE_NOT_FOUND`/`ERROR_PATH_NOT_FOUND`. Second, NIC capture ignores a `RecordValue` failure (`518-520`) and the apply loop later writes every settable NIC class key (`559-570`), including a key whose original `NetworkAddress` was not successfully captured. Make non-not-found open/query errors hard failures, and mutate only NIC entries whose capture completed successfully. |
+| **SYSTEM recovery-file writability** | **PASS on this Windows 11 26100 host.** An elevated creator does not confer protection by magic; the new directory inherits the parent DACL. The actual `C:\Program Files` DACL grants `Users` and application packages read/execute only, while SYSTEM and Administrators receive modify/full inherited rights. A medium-integrity token has `BUILTIN\Administrators` deny-only, so it cannot use that ACE to write. For an elevated administrator the inherited creator/owner rights resolve to an administrative owner, not a medium-writable per-user grant. Since `C:\Program Files\TempSpoofer` is currently absent, its first elevated creation under this observed parent will not be medium-writable. This clears the prior concrete SYSTEM-chain blocker. For defense against ACL drift or a pre-existing weak directory, the minimal hardening is to create/apply a protected DACL such as `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)` and verify it before copying or registering the task; `EnsureTaskDir` currently trusts any pre-existing path without checking its DACL. |
+| **Release TestLoader `BUILD_SPOOFER`** | **PASS.** `BUILD_SPOOFER` does not occur in `TestLoader.vcxproj` in any configuration. Therefore `loader.cpp:342-358` is excluded in `Release|x64`. The active release artifact is `refs\CheatDriver\x64\Release\TestLoader.exe`, 866,816 bytes, written `2026-11-27 16:39:43 +02:00`, PE timestamp `2026-11-27 14:39:43Z`, SHA-256 `100D6DD46004857A47C1D51138081366097B2B9D5BCBA774ECA6D2DC08AB9E22`; none of the three one-time-spoofer strings is present. `run-m1.ps1` launches this exact path. `CheatDriver.sys` remains 430,080 bytes at 14:41:03 with GATE 3 SHA-256 `2CA640F7036DA0BC5F9E302EB0576807D22A60F7A4F11CC8ABE8223FA06A08CB`. |
+
+### Requested final checks and new findings
+
+* **String-pool arithmetic: PASS.** `PoolStr` returns a byte offset;
+  `strBytes` is the Windows `wchar_t` count times two; the reader allocates
+  `strBytes / 2` elements; and restore adds `pathOff`/`valueOff` to a
+  `const char*` base before casting back to `const wchar_t*`. Data offsets are
+  bytes throughout.
+* **Malformed-manifest validation: incomplete, not an independent normal-path
+  blocker.** The purported bounded NUL test at line 290 calls `wcslen` before
+  establishing a terminator is in bounds, so it can read past `strPool`; the
+  final `!= 0` test is tautological after a successful `wcslen`. There is also
+  no exact-EOF check or practical cap on `strBytes`/`dataBytes`, and the
+  checksum excludes the header and `nics.txt`. With the protected directory,
+  durable generated file, and checksum-before-use, this is primarily recovery
+  robustness rather than a normal machine-corruption path, but the comments
+  overclaim the hardening. Use a bounded `std::find`/`wmemchr`, checked total
+  file size and allocation caps, and include the header (excluding its checksum
+  field) plus NIC metadata in the checksum.
+* **Adapter-bounce deviation: ACCEPTABLE for this single-user diagnostic
+  tool.** Byte-exact registry restore is completed and verified before the
+  bounce. A bounce failure can delay the effective MAC change until another
+  reboot, but does not lose original registry state. Reporting it without
+  retaining the manifest is not a release blocker here.
+* **Structured binaries: PASS.** `kValues` contains only `GEN_GUID`,
+  `GEN_HEX32`, `GEN_MAC`, `GEN_DWORD_UNIX`, and `GEN_QWORD_FT`; the source has
+  no `GEN_BINARY` or `REG_BINARY` path.
+* **Recovery-executable ordering: nonblocking hardening.** `CopySelfToTaskDir`
+  runs before the session-existence decision. Invoking a different build while
+  a session is active can replace the executable used by the already-armed
+  recovery task and then refuse the spoof. Acquire the operation lock and
+  reject an active session before refreshing the task executable.
+* A stale `vm\staging\TestLoader.exe` remains at 900,096 bytes and still
+  contains the spoofer strings. It is not used by `run-m1.ps1` or
+  `launch-when-back.ps1`, so it does not invalidate the audited release path,
+  but it should not be substituted for the verified release executable.
+
+The kernel/loader test path is clean for the requested single-machine
+diagnostic run. The reversible user-mode identity operation is not yet clean:
+one ordinary concurrent invocation can destroy the live lock, and registry
+error handling can still discard recovery state without proving restoration.
+
+VERDICT: NOT READY — blockers: the no-manifest self-clean defeats the session lock and `restore` is unserialized; absent-value registry errors and failed NIC capture can still be accepted before recovery state is discarded.
