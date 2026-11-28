@@ -1,6 +1,22 @@
 # Intel KVM/QEMU Deep Dive — i7-11800H + EAC
 ## What ACTUALLY works on Intel (November 2026)
 
+## ⚠️ INTEL-SPECIFIC DOCUMENT — do NOT use AMD flags
+
+This document is for the i7-11800H (Intel Tiger Lake-H). AMD uses different
+CPU flags, different timing strategy, and a different QEMU CPU model. Do not
+mix them. Key differences:
+
+| | Intel (this doc) | AMD |
+|---|---|---|
+| CPUID | Always exits (VT-x) | Optional (SVM passthrough) |
+| QEMU CPU model | IvyBridge (NOT host-passthrough) | host-passthrough works |
+| topoext | ❌ NO (AMD-only) | ✅ Yes |
+| hv-vendor-id | GenuineIntel | GenuineAMD |
+| Hyper-V in guest | MANDATORY | Helpful but less critical |
+| KVM module | kvm_intel nested=1 | kvm_amd nested=1 |
+| Timing fix | Hyper-V masquerade | Usually not needed |
+
 ---
 
 ## 1. The critical Intel difference
