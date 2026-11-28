@@ -113,7 +113,97 @@ static UINT64 g_nativeMsrCost = 150;
 static volatile LONG64 g_tscHiddenCycles = 0;
 // Raw TSC of the last compensated exit (for the decay window)
 static volatile UINT64 g_tscLastCompensatedExit = 0;
-// residual (late read -> VMRESUME + VM-entry hardware): ~300-500 fixed
+// ============ TIMING MEASUREMENT CONCEALMENT (cross-core counter) ============
+// VMAware TIMER / EAC timing measures how much work another core
+// completes during a CPUID VM exit (a shared counter incremented by a
+// thread on a different core). On Intel, CPUID unconditionally exits,
+// and even the fastest handler leaves ~400+ cycles visible to the
+// cross-core counter. This module detects timing measurement patterns
+// (rapid CPUID exits from the same code page) and stalls all other
+// cores via NMI during the exit so the counter thread cannot advance.
+//
+// The measured delta approaches ~0-1 ticks (same as bare metal),
+// collapsing the vm_l/ref_l ratio below VMAware's 2.75 threshold.
+
+static volatile LONG g_timingStall = 0;         // TRUE during measurement
+static volatile LONG g_timingStalledCores = 0;   // cores currently spinning
+static UINT64 g_timingLastCpuidRip = 0;          // last CPUID exit RIP
+static UINT64 g_timingLastCpuidTsc = 0;          // last CPUID exit TSC
+static UINT64 g_timingCpuidStreak = 0;           // consecutive same-page exits
+static UINT32 g_timingTriggerCore = 0xFFFFFFFF;  // core doing the timing
+
+#define TIMING_DETECT_THRESHOLD   4              // CPUID exits to trigger stall
+#define TIMING_WINDOW_CYCLES      5000000        // ~2ms at 2.5GHz
+#define TIMING_TIMEOUT_CYCLES     50000000       // ~20ms timeout for safety
+
+// Send NMI to all cores except self via x2APIC ICR
+// ICR value: delivery mode=NMI(100b), dest shorthand=all-excl-self(11b)
+__forceinline static VOID TimingSendNmiToAllExceptSelf() {
+    __writemsr(0x830, 0x000C0400);
+}
+
+// Called from the CPUID exit handler: detect timing patterns and
+// activate/deactivate the stall
+__forceinline static VOID TimingDetect(UINT64 guestRip, UINT64 tsc, DWORD dwCore) {
+    UINT64 pageMask = ~0xFFFULL;
+    UINT64 currentPage = guestRip & pageMask;
+    UINT64 lastPage = g_timingLastCpuidRip & pageMask;
+    UINT64 delta = tsc - g_timingLastCpuidTsc;
+
+    if (currentPage == lastPage && delta < TIMING_WINDOW_CYCLES) {
+        // Rapid exits from the same 4KB code page
+        g_timingCpuidStreak++;
+        if (g_timingCpuidStreak >= TIMING_DETECT_THRESHOLD && !g_timingStall) {
+            // Timing measurement detected: activate the stall
+            g_timingTriggerCore = dwCore;
+            g_timingStall = 1;
+            TimingSendNmiToAllExceptSelf();
+            // The NMI hits other cores; their handlers spin until
+            // g_timingStall is cleared (in the epilogue when the
+            // measurement pattern ends)
+        }
+    } else {
+        // Different page or too slow: reset streak
+        if (currentPage != lastPage)
+            g_timingCpuidStreak = 1;
+        else
+            g_timingCpuidStreak = (delta < TIMING_WINDOW_CYCLES * 2)
+                ? g_timingCpuidStreak : 1;
+
+        // End the stall if the measurement pattern has stopped
+        if (g_timingStall && delta > TIMING_WINDOW_CYCLES * 2) {
+            g_timingStall = 0;
+            g_timingTriggerCore = 0xFFFFFFFF;
+        }
+    }
+    g_timingLastCpuidRip = guestRip;
+    g_timingLastCpuidTsc = tsc;
+}
+
+// Called from the NMI exit handler on non-trigger cores: spin until the
+// timing stall is cleared, then return WITHOUT injecting the NMI to the
+// guest (swallowed). The counter thread was paused for the duration of
+// the CPUID exit, so the cross-core measurement sees ~0 counter advance.
+__forceinline static BOOLEAN TimingStallNmi(DWORD dwCore) {
+    if (!g_timingStall || dwCore == g_timingTriggerCore)
+        return FALSE;  // not our NMI, or we're the trigger core
+
+    InterlockedIncrement(&g_timingStalledCores);
+    UINT64 startTsc = __rdtsc();
+    while (g_timingStall) {
+        _mm_pause();
+        // Safety timeout: never spin more than 20ms (prevents deadlock
+        // if the trigger core crashes mid-measurement)
+        if (__rdtsc() - startTsc > TIMING_TIMEOUT_CYCLES) {
+            g_timingStall = 0;
+            break;
+        }
+    }
+    InterlockedDecrement(&g_timingStalledCores);
+    return TRUE;  // NMI was consumed by the stall (swallowed)
+}
+
+// residual VMRESUME overhead not included in the epilogue's measurement
 // with ~10-40 cycle variance (VM-entry hardware jitter = bare-metal
 // class sigma, audit S5.6-3). The fixed-constant design's flaw was the
 // epilogue-measured remainder: hundreds of cycles of variable return
@@ -850,13 +940,11 @@ bool VTx::VmcsSetup(PVM_STATE pState, PVOID GuestStack)
     __vmx_vmwrite(SECONDARY_VM_EXEC_CONTROL, SecondaryProcBasedVmExecControls);
 
     __vmx_vmwrite(PIN_BASED_VM_EXEC_CONTROL, CPU::AdjustControls(
-#ifndef VMX_ROOT_BREAKPOINTS
-        0
-        //IA32_VMX_PINBASED_CTLS_VIRTUAL_NMI_FLAG
-        //| IA32_VMX_PINBASED_CTLS_NMI_EXITING_FLAG
-#else
-        0
-#endif
+        PIN_BASED_VM_EXECUTION_CONTROLS_NMI_EXITING  // NMI exiting for
+        // timing measurement core stalling: NMIs are rare in normal
+        // operation (zero perf impact), but let us stall other cores
+        // during CPUID timing measurements by delivering NMIs that our
+        // exit handler swallows while g_timingStall is set
         , VmxCtlMsr(MSR_IA32_VMX_PINBASED_CTLS, MSR_IA32_VMX_TRUE_PINBASED_CTLS)));
     __vmx_vmwrite(VM_EXIT_CONTROLS, CPU::AdjustControls(
         VM_EXIT_IA32E_MODE
@@ -1294,6 +1382,20 @@ void VTx::VmExitHandler(PREGS pContext)
 
             procbased_ctls.NmiWindowExiting = false;
             __vmx_vmwrite(VMCS_CTRL_PROCESSOR_BASED_VM_EXECUTION_CONTROLS, procbased_ctls.Flags);
+
+            // Timing measurement core stalling (2026-11-28): when
+            // g_timingStall is set and we're NOT the trigger core, this
+            // is our stall NMI. Spin until cleared (pausing this core's
+            // guest, including any counter thread measuring cross-core
+            // progress during CPUID exits), then swallow the NMI.
+            if ((ExitQualification & 0x1000) && TimingStallNmi(dwCore)) {
+                // NMI consumed by the timing stall: no injection, no RIP
+                // change. The guest resumes where it was, with the
+                // counter having barely advanced during the exit.
+                pState->bIncRip = false;
+                break;
+            }
+            // Real NMI: disable NMI window exiting and pass through
             pState->bIncRip = false;
             break;
         }
@@ -1306,6 +1408,14 @@ void VTx::VmExitHandler(PREGS pContext)
             // probe capture: leaf/subleaf packed (leaf | subleaf << 32)
             LogProbeExit(pState, rawExitReason,
                 (ULONG64)(DWORD)pContext->rax | ((ULONG64)(DWORD)pContext->rcx << 32));
+
+            // Timing measurement detection: rapid CPUID exits from the
+            // same code page indicate a cross-core timing check (VMAware
+            // TIMER / EAC timing). When detected, NMIs are sent to all
+            // other cores; their exit handlers spin until the measurement
+            // ends, so the cross-core counter thread can't advance during
+            // our exits (ratio drops to ~1.0 = native).
+            TimingDetect(guestRIP, pState->tscExitStart, dwCore);
 
             VMExitHandlers::HandleCPUID(pContext);
 
