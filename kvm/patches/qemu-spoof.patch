@@ -1,0 +1,1476 @@
+diff --git a/block/vvfat.c b/block/vvfat.c
+index e334b9febb..a4eac619ba 100644
+--- a/block/vvfat.c
++++ b/block/vvfat.c
+@@ -1176,7 +1176,7 @@ static int vvfat_open(BlockDriverState *bs, QDict *options, int flags,
+         }
+         memcpy(s->volume_label, label, label_length);
+     } else {
+-        memcpy(s->volume_label, "QEMU VVFAT", 10);
++        memcpy(s->volume_label, "NO NAME    ", 11);
+     }
+ 
+     if (floppy) {
+diff --git a/chardev/msmouse.c b/chardev/msmouse.c
+index 365f04546e..770bb09fe6 100644
+--- a/chardev/msmouse.c
++++ b/chardev/msmouse.c
+@@ -172,7 +172,7 @@ static int msmouse_chr_write(struct Chardev *s, const uint8_t *buf, int len)
+ }
+ 
+ static const QemuInputHandler msmouse_handler = {
+-    .name  = "QEMU Microsoft Mouse",
++    .name  = "Microsoft Serial Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = msmouse_input_event,
+     .sync  = msmouse_input_sync,
+diff --git a/chardev/wctablet.c b/chardev/wctablet.c
+index 214d5ca2e2..9649f007da 100644
+--- a/chardev/wctablet.c
++++ b/chardev/wctablet.c
+@@ -179,7 +179,7 @@ static void wctablet_input_sync(DeviceState *dev)
+ }
+ 
+ static const QemuInputHandler wctablet_handler = {
+-    .name  = "QEMU Wacom Pen Tablet",
++    .name  = "Wacom Serial Tablet",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_ABS,
+     .event = wctablet_input_event,
+     .sync  = wctablet_input_sync,
+diff --git a/hw/acpi/aml-build.c b/hw/acpi/aml-build.c
+index 4b37405088..36d0fe545f 100644
+--- a/hw/acpi/aml-build.c
++++ b/hw/acpi/aml-build.c
+@@ -1728,9 +1728,9 @@ void acpi_table_begin(AcpiTable *desc, GArray *array)
+     build_append_padded_str(array, desc->oem_id, 6, '\0'); /* OEMID */
+     /* OEM Table ID */
+     build_append_padded_str(array, desc->oem_table_id, 8, '\0');
+-    build_append_int_noprefix(array, 1, 4); /* OEM Revision */
+-    g_array_append_vals(array, ACPI_BUILD_APPNAME8, 4); /* Creator ID */
+-    build_append_int_noprefix(array, 1, 4); /* Creator Revision */
++    build_append_int_noprefix(array, 0x01072009, 4); /* OEM Revision */
++    g_array_append_vals(array, ACPI_BUILD_CREATOR_ID, 4); /* Creator ID */
++    build_append_int_noprefix(array, 0x00010013, 4); /* Creator Revision */
+ }
+ 
+ void acpi_table_end(BIOSLinker *linker, AcpiTable *desc)
+@@ -2369,8 +2369,8 @@ void build_fadt(GArray *tbl, BIOSLinker *linker, const AcpiFadtData *f,
+         goto done;
+     }
+ 
+-    /* Hypervisor Vendor Identity */
+-    build_append_padded_str(tbl, "QEMU", 8, '\0');
++    /* Hypervisor Vendor Identity (zero on physical hardware) */
++    build_append_int_noprefix(tbl, 0, 8);
+ 
+     /* TODO: extra fields need to be added to support revisions above rev6 */
+     assert(f->rev == 6);
+diff --git a/hw/acpi/vmgenid.c b/hw/acpi/vmgenid.c
+index 70ad029057..4d498f5991 100644
+--- a/hw/acpi/vmgenid.c
++++ b/hw/acpi/vmgenid.c
+@@ -14,7 +14,6 @@
+ #include "qapi/error.h"
+ #include "qemu/module.h"
+ #include "hw/acpi/acpi.h"
+-#include "hw/acpi/aml-build.h"
+ #include "hw/acpi/vmgenid.h"
+ #include "hw/nvram/fw_cfg.h"
+ #include "hw/core/qdev-properties.h"
+@@ -26,99 +25,6 @@
+ void vmgenid_build_acpi(VmGenIdState *vms, GArray *table_data, GArray *guid,
+                         BIOSLinker *linker, const char *oem_id)
+ {
+-    Aml *ssdt, *dev, *scope, *method, *addr, *if_ctx;
+-    uint32_t vgia_offset;
+-    QemuUUID guid_le;
+-    AcpiTable table = { .sig = "SSDT", .rev = 1,
+-                        .oem_id = oem_id, .oem_table_id = "VMGENID" };
+-
+-    /* Fill in the GUID values.  These need to be converted to little-endian
+-     * first, since that's what the guest expects
+-     */
+-    g_array_set_size(guid, VMGENID_FW_CFG_SIZE - ARRAY_SIZE(guid_le.data));
+-    guid_le = qemu_uuid_bswap(vms->guid);
+-    /* The GUID is written at a fixed offset into the fw_cfg file
+-     * in order to implement the "OVMF SDT Header probe suppressor"
+-     * see docs/specs/vmgenid.rst for more details
+-     */
+-    g_array_insert_vals(guid, VMGENID_GUID_OFFSET, guid_le.data,
+-                        ARRAY_SIZE(guid_le.data));
+-
+-    /* Put VMGNEID into a separate SSDT table */
+-    acpi_table_begin(&table, table_data);
+-    ssdt = init_aml_allocator();
+-
+-    /* Storage for the GUID address */
+-    vgia_offset = table_data->len +
+-        build_append_named_dword(ssdt->buf, "VGIA");
+-    scope = aml_scope("\\_SB");
+-    dev = aml_device("VGEN");
+-    aml_append(dev, aml_name_decl("_HID", aml_string("QEMUVGID")));
+-    aml_append(dev, aml_name_decl("_CID", aml_string("VM_Gen_Counter")));
+-    aml_append(dev, aml_name_decl("_DDN", aml_string("VM_Gen_Counter")));
+-
+-    /* Simple status method to check that address is linked and non-zero */
+-    method = aml_method("_STA", 0, AML_NOTSERIALIZED);
+-    addr = aml_local(0);
+-    aml_append(method, aml_store(aml_int(0xf), addr));
+-    if_ctx = aml_if(aml_equal(aml_name("VGIA"), aml_int(0)));
+-    aml_append(if_ctx, aml_store(aml_int(0), addr));
+-    aml_append(method, if_ctx);
+-    aml_append(method, aml_return(addr));
+-    aml_append(dev, method);
+-
+-    /* the ADDR method returns two 32-bit words representing the lower and
+-     * upper halves * of the physical address of the fw_cfg blob
+-     * (holding the GUID)
+-     */
+-    method = aml_method("ADDR", 0, AML_NOTSERIALIZED);
+-
+-    addr = aml_local(0);
+-    aml_append(method, aml_store(aml_package(2), addr));
+-
+-    aml_append(method, aml_store(aml_add(aml_name("VGIA"),
+-                                         aml_int(VMGENID_GUID_OFFSET), NULL),
+-                                 aml_index(addr, aml_int(0))));
+-    aml_append(method, aml_store(aml_int(0), aml_index(addr, aml_int(1))));
+-    aml_append(method, aml_return(addr));
+-
+-    aml_append(dev, method);
+-    aml_append(scope, dev);
+-    aml_append(ssdt, scope);
+-
+-    /* attach an ACPI notify */
+-    method = aml_method("\\_GPE._E05", 0, AML_NOTSERIALIZED);
+-    aml_append(method, aml_notify(aml_name("\\_SB.VGEN"), aml_int(0x80)));
+-    aml_append(ssdt, method);
+-
+-    g_array_append_vals(table_data, ssdt->buf->data, ssdt->buf->len);
+-
+-    /* Allocate guest memory for the Data fw_cfg blob */
+-    bios_linker_loader_alloc(linker, VMGENID_GUID_FW_CFG_FILE, guid, 4096,
+-                             false /* page boundary, high memory */);
+-
+-    /* Patch address of GUID fw_cfg blob into the ADDR fw_cfg blob
+-     * so QEMU can write the GUID there.  The address is expected to be
+-     * < 4GB, but write 64 bits anyway.
+-     * The address that is patched in is offset in order to implement
+-     * the "OVMF SDT Header probe suppressor"
+-     * see docs/specs/vmgenid.rst for more details.
+-     */
+-    bios_linker_loader_write_pointer(linker,
+-        VMGENID_ADDR_FW_CFG_FILE, 0, sizeof(uint64_t),
+-        VMGENID_GUID_FW_CFG_FILE, VMGENID_GUID_OFFSET);
+-
+-    /* Patch address of GUID fw_cfg blob into the AML so OSPM can retrieve
+-     * and read it.  Note that while we provide storage for 64 bits, only
+-     * the least-signficant 32 get patched into AML.
+-     */
+-    bios_linker_loader_add_pointer(linker,
+-        ACPI_BUILD_TABLE_FILE, vgia_offset, sizeof(uint32_t),
+-        VMGENID_GUID_FW_CFG_FILE, 0);
+-
+-    /* must be called after above command to ensure correct table checksum */
+-    acpi_table_end(linker, &table);
+-    free_aml_allocator();
+ }
+ 
+ void vmgenid_add_fw_cfg(VmGenIdState *vms, FWCfgState *s, GArray *guid)
+diff --git a/hw/audio/hda-codec.c b/hw/audio/hda-codec.c
+index 173fe56bea..ca8efbc08e 100644
+--- a/hw/audio/hda-codec.c
++++ b/hw/audio/hda-codec.c
+@@ -118,7 +118,7 @@ static void hda_codec_parse_fmt(uint32_t format, struct audsettings *as)
+ 
+ /* some defines */
+ 
+-#define QEMU_HDA_ID_VENDOR  0x1af4
++#define QEMU_HDA_ID_VENDOR  0x10ec
+ #define QEMU_HDA_PCM_FORMATS (AC_SUPPCM_BITS_16 |       \
+                               0x1fc /* 16 -> 96 kHz */)
+ #define QEMU_HDA_AMP_NONE    (0)
+diff --git a/hw/char/escc.c b/hw/char/escc.c
+index 3b46818ecc..22e92d7ab9 100644
+--- a/hw/char/escc.c
++++ b/hw/char/escc.c
+@@ -1037,7 +1037,7 @@ static void sunmouse_sync(DeviceState *dev)
+ }
+ 
+ static const QemuInputHandler sunmouse_handler = {
+-    .name  = "QEMU Sun Mouse",
++    .name  = "Sun Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = sunmouse_handle_event,
+     .sync  = sunmouse_sync,
+diff --git a/hw/display/edid-generate.c b/hw/display/edid-generate.c
+index 2cb819675e..e798a2a16d 100644
+--- a/hw/display/edid-generate.c
++++ b/hw/display/edid-generate.c
+@@ -394,10 +394,10 @@ void qemu_edid_generate(uint8_t *edid, size_t size,
+     /* =============== set defaults  =============== */
+ 
+     if (!info->vendor || strlen(info->vendor) != 3) {
+-        info->vendor = "RHT";
++        info->vendor = "DEL";
+     }
+     if (!info->name) {
+-        info->name = "QEMU Monitor";
++        info->name = "Dell S2721QS";
+     }
+     if (!info->prefx) {
+         info->prefx = 1280;
+@@ -449,7 +449,7 @@ void qemu_edid_generate(uint8_t *edid, size_t size,
+     uint16_t vendor_id = ((((info->vendor[0] - '@') & 0x1f) << 10) |
+                           (((info->vendor[1] - '@') & 0x1f) <<  5) |
+                           (((info->vendor[2] - '@') & 0x1f) <<  0));
+-    uint16_t model_nr = 0x1234;
++    uint16_t model_nr = 0x08b0;
+     uint32_t serial_nr = info->serial ? atoi(info->serial) : 0;
+     stw_be_p(edid +  8, vendor_id);
+     stw_le_p(edid + 10, model_nr);
+diff --git a/hw/i386/acpi-build.c b/hw/i386/acpi-build.c
+index f622b91b76..f68a50852d 100644
+--- a/hw/i386/acpi-build.c
++++ b/hw/i386/acpi-build.c
+@@ -1622,32 +1622,6 @@ build_dmar_q35(GArray *table_data, BIOSLinker *linker, const char *oem_id,
+     acpi_table_end(linker, &table);
+ }
+ 
+-/*
+- * Windows ACPI Emulated Devices Table
+- * (Version 1.0 - April 6, 2009)
+- * Spec: http://download.microsoft.com/download/7/E/7/7E7662CF-CBEA-470B-A97E-CE7CE0D98DC2/WAET.docx
+- *
+- * Helpful to speedup Windows guests and ignored by others.
+- */
+-static void
+-build_waet(GArray *table_data, BIOSLinker *linker, const char *oem_id,
+-           const char *oem_table_id)
+-{
+-    AcpiTable table = { .sig = "WAET", .rev = 1, .oem_id = oem_id,
+-                        .oem_table_id = oem_table_id };
+-
+-    acpi_table_begin(&table, table_data);
+-    /*
+-     * Set "ACPI PM timer good" flag.
+-     *
+-     * Tells Windows guests that our ACPI PM timer is reliable in the
+-     * sense that guest can read it only once to obtain a reliable value.
+-     * Which avoids costly VMExits caused by guest re-reading it unnecessarily.
+-     */
+-    build_append_int_noprefix(table_data, 1 << 1 /* ACPI PM timer good */, 4);
+-    acpi_table_end(linker, &table);
+-}
+-
+ /*
+  *   IVRS table as specified in AMD IOMMU Specification v2.62, Section 5.2
+  *   accessible here http://support.amd.com/TechDocs/48882_IOMMU.pdf
+@@ -2001,7 +1975,6 @@ void acpi_build(AcpiBuildTables *tables, MachineState *machine)
+ 
+     vmgenid_dev = find_vmgenid_dev();
+     if (vmgenid_dev) {
+-        acpi_add_table(table_offsets, tables_blob);
+         vmgenid_build_acpi(VMGENID(vmgenid_dev), tables_blob,
+                            tables->vmgenid, tables->linker, x86ms->oem_id);
+     }
+@@ -2075,9 +2048,6 @@ void acpi_build(AcpiBuildTables *tables, MachineState *machine)
+                        x86ms->oem_id, x86ms->oem_table_id, &pcms->cxl_devices_state);
+     }
+ 
+-    acpi_add_table(table_offsets, tables_blob);
+-    build_waet(tables_blob, tables->linker, x86ms->oem_id, x86ms->oem_table_id);
+-
+     /* Add tables supplied by user (if any) */
+     for (u = acpi_table_first(); u; u = acpi_table_next(u)) {
+         unsigned len = acpi_table_len(u);
+diff --git a/hw/i386/fw_cfg.c b/hw/i386/fw_cfg.c
+index 5670e8553e..55959e3382 100644
+--- a/hw/i386/fw_cfg.c
++++ b/hw/i386/fw_cfg.c
+@@ -215,28 +215,5 @@ void fw_cfg_build_feature_control(MachineState *ms, FWCfgState *fw_cfg)
+ #ifdef CONFIG_ACPI
+ void fw_cfg_add_acpi_dsdt(Aml *scope, FWCfgState *fw_cfg)
+ {
+-    uint8_t io_size;
+-    Aml *dev = aml_device("FWCF");
+-    Aml *crs = aml_resource_template();
+-
+-    /*
+-     * when using port i/o, the 8-bit data register *always* overlaps
+-     * with half of the 16-bit control register. Hence, the total size
+-     * of the i/o region used is FW_CFG_CTL_SIZE; And the DMA control
+-     * register is located at FW_CFG_DMA_IO_BASE + 4
+-     */
+-    assert(fw_cfg_dma_enabled(fw_cfg));
+-    io_size = ROUND_UP(FW_CFG_CTL_SIZE, 4) + sizeof(dma_addr_t);
+-
+-    aml_append(dev, aml_name_decl("_HID", aml_string("QEMU0002")));
+-
+-    /* device present, functioning, decoding, not shown in UI */
+-    aml_append(dev, aml_name_decl("_STA", aml_int(0xB)));
+-
+-    aml_append(crs,
+-        aml_io(AML_DECODE16, FW_CFG_IO_BASE, FW_CFG_IO_BASE, 0x01, io_size));
+-
+-    aml_append(dev, aml_name_decl("_CRS", crs));
+-    aml_append(scope, dev);
+ }
+ #endif
+diff --git a/hw/ide/atapi.c b/hw/ide/atapi.c
+index a42b748521..827adea1c9 100644
+--- a/hw/ide/atapi.c
++++ b/hw/ide/atapi.c
+@@ -798,8 +798,8 @@ static void cmd_inquiry(IDEState *s, uint8_t *buf)
+         buf[5] = 0;    /* reserved */
+         buf[6] = 0;    /* reserved */
+         buf[7] = 0;    /* reserved */
+-        padstr8(buf + 8, 8, "QEMU");
+-        padstr8(buf + 16, 16, "QEMU DVD-ROM");
++        padstr8(buf + 8, 8, "HL-DT-ST");
++        padstr8(buf + 16, 16, "DVDRAM GH24NSD0");
+         padstr8(buf + 32, 4, s->version);
+         idx = 36;
+     }
+diff --git a/hw/ide/core.c b/hw/ide/core.c
+index 7a15d6cac9..d1e626c712 100644
+--- a/hw/ide/core.c
++++ b/hw/ide/core.c
+@@ -2640,20 +2640,20 @@ int ide_init_drive(IDEState *s, IDEDevice *dev, IDEDriveKind kind, Error **errp)
+         pstrcpy(s->drive_serial_str, sizeof(s->drive_serial_str), dev->serial);
+     } else {
+         snprintf(s->drive_serial_str, sizeof(s->drive_serial_str),
+-                 "QM%05d", s->drive_serial);
++                 "WD-WCC%05d", s->drive_serial);
+     }
+     if (dev->model) {
+         pstrcpy(s->drive_model_str, sizeof(s->drive_model_str), dev->model);
+     } else {
+         switch (kind) {
+         case IDE_CD:
+-            strcpy(s->drive_model_str, "QEMU DVD-ROM");
++            strcpy(s->drive_model_str, "HL-DT-ST DVDRAM GH24");
+             break;
+         case IDE_CFATA:
+-            strcpy(s->drive_model_str, "QEMU MICRODRIVE");
++            strcpy(s->drive_model_str, "SanDisk SDCFB-64");
+             break;
+         default:
+-            strcpy(s->drive_model_str, "QEMU HARDDISK");
++            strcpy(s->drive_model_str, "WDC WD2500AAKX");
+             break;
+         }
+     }
+diff --git a/hw/input/adb-kbd.c b/hw/input/adb-kbd.c
+index 507557deec..7de1e5faaf 100644
+--- a/hw/input/adb-kbd.c
++++ b/hw/input/adb-kbd.c
+@@ -356,7 +356,7 @@ static void adb_kbd_reset(DeviceState *dev)
+ }
+ 
+ static const QemuInputHandler adb_keyboard_handler = {
+-    .name  = "QEMU ADB Keyboard",
++    .name  = "ADB Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = adb_keyboard_event,
+ };
+diff --git a/hw/input/adb-mouse.c b/hw/input/adb-mouse.c
+index 373ef3f953..0e443716b9 100644
+--- a/hw/input/adb-mouse.c
++++ b/hw/input/adb-mouse.c
+@@ -94,7 +94,7 @@ static void adb_mouse_handle_event(DeviceState *dev, QemuConsole *src,
+ }
+ 
+ static const QemuInputHandler adb_mouse_handler = {
+-    .name  = "QEMU ADB Mouse",
++    .name  = "ADB Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = adb_mouse_handle_event,
+     /*
+diff --git a/hw/input/hid.c b/hw/input/hid.c
+index de24cd0ef0..ff5b407e98 100644
+--- a/hw/input/hid.c
++++ b/hw/input/hid.c
+@@ -512,20 +512,20 @@ void hid_free(HIDState *hs)
+ }
+ 
+ static const QemuInputHandler hid_keyboard_handler = {
+-    .name  = "QEMU HID Keyboard",
++    .name  = "HID Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = hid_keyboard_event,
+ };
+ 
+ static const QemuInputHandler hid_mouse_handler = {
+-    .name  = "QEMU HID Mouse",
++    .name  = "HID Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = hid_pointer_event,
+     .sync  = hid_pointer_sync,
+ };
+ 
+ static const QemuInputHandler hid_tablet_handler = {
+-    .name  = "QEMU HID Tablet",
++    .name  = "HID Tablet",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_ABS,
+     .event = hid_pointer_event,
+     .sync  = hid_pointer_sync,
+diff --git a/hw/input/ps2.c b/hw/input/ps2.c
+index 10ac732403..043be5824d 100644
+--- a/hw/input/ps2.c
++++ b/hw/input/ps2.c
+@@ -1232,7 +1232,7 @@ static const VMStateDescription vmstate_ps2_mouse = {
+ };
+ 
+ static const QemuInputHandler ps2_keyboard_handler = {
+-    .name  = "QEMU PS/2 Keyboard",
++    .name  = "PS/2 Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = ps2_keyboard_event,
+ };
+@@ -1243,7 +1243,7 @@ static void ps2_kbd_realize(DeviceState *dev, Error **errp)
+ }
+ 
+ static const QemuInputHandler ps2_mouse_handler = {
+-    .name  = "QEMU PS/2 Mouse",
++    .name  = "PS/2 Mouse",
+     .mask  = INPUT_EVENT_MASK_BTN | INPUT_EVENT_MASK_REL,
+     .event = ps2_mouse_event,
+     .sync  = ps2_mouse_sync,
+diff --git a/hw/input/virtio-input-hid.c b/hw/input/virtio-input-hid.c
+index 14dde90a48..c4b0160e3e 100644
+--- a/hw/input/virtio-input-hid.c
++++ b/hw/input/virtio-input-hid.c
+@@ -16,10 +16,10 @@
+ 
+ #include "standard-headers/linux/input.h"
+ 
+-#define VIRTIO_ID_NAME_KEYBOARD     "QEMU Virtio Keyboard"
+-#define VIRTIO_ID_NAME_MOUSE        "QEMU Virtio Mouse"
+-#define VIRTIO_ID_NAME_TABLET       "QEMU Virtio Tablet"
+-#define VIRTIO_ID_NAME_MULTITOUCH   "QEMU Virtio MultiTouch"
++#define VIRTIO_ID_NAME_KEYBOARD     "Virtio Keyboard"
++#define VIRTIO_ID_NAME_MOUSE        "Virtio Mouse"
++#define VIRTIO_ID_NAME_TABLET       "Virtio Tablet"
++#define VIRTIO_ID_NAME_MULTITOUCH   "Virtio MultiTouch"
+ 
+ /* ----------------------------------------------------------------- */
+ 
+diff --git a/hw/m68k/next-kbd.c b/hw/m68k/next-kbd.c
+index 571a955504..eb0bd60108 100644
+--- a/hw/m68k/next-kbd.c
++++ b/hw/m68k/next-kbd.c
+@@ -284,7 +284,7 @@ static void nextkbd_event(DeviceState *dev, QemuConsole *src, InputEvent *evt)
+ }
+ 
+ static const QemuInputHandler nextkbd_handler = {
+-    .name  = "QEMU NeXT Keyboard",
++    .name  = "NeXT Keyboard",
+     .mask  = INPUT_EVENT_MASK_KEY,
+     .event = nextkbd_event,
+ };
+diff --git a/hw/misc/pvpanic-isa.c b/hw/misc/pvpanic-isa.c
+index 85fb7da5e5..a34049f2de 100644
+--- a/hw/misc/pvpanic-isa.c
++++ b/hw/misc/pvpanic-isa.c
+@@ -21,7 +21,6 @@
+ #include "hw/misc/pvpanic.h"
+ #include "qom/object.h"
+ #include "hw/isa/isa.h"
+-#include "hw/acpi/acpi_aml_interface.h"
+ 
+ OBJECT_DECLARE_SIMPLE_TYPE(PVPanicISAState, PVPANIC_ISA_DEVICE)
+ 
+@@ -63,41 +62,6 @@ static void pvpanic_isa_realizefn(DeviceState *dev, Error **errp)
+     isa_register_ioport(d, &ps->mr, s->ioport);
+ }
+ 
+-static void build_pvpanic_isa_aml(AcpiDevAmlIf *adev, Aml *scope)
+-{
+-    Aml *crs, *field, *method;
+-    PVPanicISAState *s = PVPANIC_ISA_DEVICE(adev);
+-    Aml *dev = aml_device("PEVT");
+-
+-    aml_append(dev, aml_name_decl("_HID", aml_string("QEMU0001")));
+-
+-    crs = aml_resource_template();
+-    aml_append(crs,
+-        aml_io(AML_DECODE16, s->ioport, s->ioport, 1, 1)
+-    );
+-    aml_append(dev, aml_name_decl("_CRS", crs));
+-
+-    aml_append(dev, aml_operation_region("PEOR", AML_SYSTEM_IO,
+-                                          aml_int(s->ioport), 1));
+-    field = aml_field("PEOR", AML_BYTE_ACC, AML_NOLOCK, AML_PRESERVE);
+-    aml_append(field, aml_named_field("PEPT", 8));
+-    aml_append(dev, field);
+-
+-    /* device present, functioning, decoding, shown in UI */
+-    aml_append(dev, aml_name_decl("_STA", aml_int(0xF)));
+-
+-    method = aml_method("RDPT", 0, AML_NOTSERIALIZED);
+-    aml_append(method, aml_store(aml_name("PEPT"), aml_local(0)));
+-    aml_append(method, aml_return(aml_local(0)));
+-    aml_append(dev, method);
+-
+-    method = aml_method("WRPT", 1, AML_NOTSERIALIZED);
+-    aml_append(method, aml_store(aml_arg(0), aml_name("PEPT")));
+-    aml_append(dev, method);
+-
+-    aml_append(scope, dev);
+-}
+-
+ static const Property pvpanic_isa_properties[] = {
+     DEFINE_PROP_UINT16(PVPANIC_IOPORT_PROP, PVPanicISAState, ioport, 0x505),
+     DEFINE_PROP_UINT8("events", PVPanicISAState, pvpanic.events,
+@@ -107,12 +71,10 @@ static const Property pvpanic_isa_properties[] = {
+ static void pvpanic_isa_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+-    AcpiDevAmlIfClass *adevc = ACPI_DEV_AML_IF_CLASS(klass);
+ 
+     dc->realize = pvpanic_isa_realizefn;
+     device_class_set_props(dc, pvpanic_isa_properties);
+     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
+-    adevc->build_dev_aml = build_pvpanic_isa_aml;
+ }
+ 
+ static const TypeInfo pvpanic_isa_info = {
+@@ -121,10 +83,6 @@ static const TypeInfo pvpanic_isa_info = {
+     .instance_size = sizeof(PVPanicISAState),
+     .instance_init = pvpanic_isa_initfn,
+     .class_init    = pvpanic_isa_class_init,
+-    .interfaces = (const InterfaceInfo[]) {
+-        { TYPE_ACPI_DEV_AML_IF },
+-        { },
+-    },
+ };
+ 
+ static void pvpanic_register_types(void)
+diff --git a/hw/nvme/ctrl.c b/hw/nvme/ctrl.c
+index be6c7028cb..d085e7006d 100644
+--- a/hw/nvme/ctrl.c
++++ b/hw/nvme/ctrl.c
+@@ -9096,7 +9096,7 @@ static void nvme_init_ctrl(NvmeCtrl *n, PCIDevice *pci_dev)
+ 
+     id->vid = cpu_to_le16(pci_get_word(pci_conf + PCI_VENDOR_ID));
+     id->ssvid = cpu_to_le16(pci_get_word(pci_conf + PCI_SUBSYSTEM_VENDOR_ID));
+-    strpadcpy((char *)id->mn, sizeof(id->mn), "QEMU NVMe Ctrl", ' ');
++    strpadcpy((char *)id->mn, sizeof(id->mn), "Samsung SSD 970 EVO Plus", ' ');
+     strpadcpy((char *)id->fr, sizeof(id->fr), QEMU_VERSION, ' ');
+     strpadcpy((char *)id->sn, sizeof(id->sn), n->params.serial, ' ');
+ 
+diff --git a/hw/nvram/fw_cfg-acpi.c b/hw/nvram/fw_cfg-acpi.c
+index 2e6ef89b98..0abccb7afd 100644
+--- a/hw/nvram/fw_cfg-acpi.c
++++ b/hw/nvram/fw_cfg-acpi.c
+@@ -10,15 +10,4 @@
+ 
+ void fw_cfg_acpi_dsdt_add(Aml *scope, const MemMapEntry *fw_cfg_memmap)
+ {
+-    Aml *dev = aml_device("FWCF");
+-    aml_append(dev, aml_name_decl("_HID", aml_string("QEMU0002")));
+-    /* device present, functioning, decoding, not shown in UI */
+-    aml_append(dev, aml_name_decl("_STA", aml_int(0xB)));
+-    aml_append(dev, aml_name_decl("_CCA", aml_int(1)));
+-
+-    Aml *crs = aml_resource_template();
+-    aml_append(crs, aml_memory32_fixed(fw_cfg_memmap->base,
+-                                       fw_cfg_memmap->size, AML_READ_WRITE));
+-    aml_append(dev, aml_name_decl("_CRS", crs));
+-    aml_append(scope, dev);
+ }
+diff --git a/hw/pci-bridge/gen_pcie_root_port.c b/hw/pci-bridge/gen_pcie_root_port.c
+index 5434d693d9..f34b319911 100644
+--- a/hw/pci-bridge/gen_pcie_root_port.c
++++ b/hw/pci-bridge/gen_pcie_root_port.c
+@@ -141,8 +141,8 @@ static void gen_rp_dev_class_init(ObjectClass *klass, const void *data)
+     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+     PCIERootPortClass *rpc = PCIE_ROOT_PORT_CLASS(klass);
+ 
+-    k->vendor_id = PCI_VENDOR_ID_REDHAT;
+-    k->device_id = PCI_DEVICE_ID_REDHAT_PCIE_RP;
++    k->vendor_id = PCI_VENDOR_ID_INTEL;
++    k->device_id = PCI_DEVICE_ID_INTEL_SUNRISE_POINT_RP;
+     dc->desc = "PCI Express Root Port";
+     dc->vmsd = &vmstate_rp_dev;
+     device_class_set_props(dc, gen_rp_props);
+diff --git a/hw/pci-bridge/pci_bridge_dev.c b/hw/pci-bridge/pci_bridge_dev.c
+index 0c1383562d..f92006da0c 100644
+--- a/hw/pci-bridge/pci_bridge_dev.c
++++ b/hw/pci-bridge/pci_bridge_dev.c
+@@ -249,8 +249,8 @@ static void pci_bridge_dev_class_init(ObjectClass *klass, const void *data)
+     k->realize = pci_bridge_dev_realize;
+     k->exit = pci_bridge_dev_exitfn;
+     k->config_write = pci_bridge_dev_write_config;
+-    k->vendor_id = PCI_VENDOR_ID_REDHAT;
+-    k->device_id = PCI_DEVICE_ID_REDHAT_BRIDGE;
++    k->vendor_id = PCI_VENDOR_ID_INTEL;
++    k->device_id = PCI_DEVICE_ID_INTEL_82801BA_6;
+     k->class_id = PCI_CLASS_BRIDGE_PCI;
+     dc->desc = "Standard PCI Bridge";
+     device_class_set_legacy_reset(dc, qdev_pci_bridge_dev_reset);
+diff --git a/hw/pci/pci.c b/hw/pci/pci.c
+index 2c3657d00d..d58246164f 100644
+--- a/hw/pci/pci.c
++++ b/hw/pci/pci.c
+@@ -348,9 +348,6 @@ static void pci_irq_handler(void *opaque, int irq_num, int level);
+ static void pci_add_option_rom(PCIDevice *pdev, bool is_default_rom, Error **);
+ static void pci_del_option_rom(PCIDevice *pdev);
+ 
+-static uint16_t pci_default_sub_vendor_id = PCI_SUBVENDOR_ID_REDHAT_QUMRANET;
+-static uint16_t pci_default_sub_device_id = PCI_SUBDEVICE_ID_QEMU;
+-
+ PCIHostStateList pci_host_bridges;
+ 
+ int pci_bar(PCIDevice *d, int reg)
+@@ -968,10 +965,12 @@ int pci_device_load(PCIDevice *s, QEMUFile *f)
+ 
+ static void pci_set_default_subsystem_id(PCIDevice *pci_dev)
+ {
++    PCIDeviceClass *pc = PCI_DEVICE_GET_CLASS(pci_dev);
++
+     pci_set_word(pci_dev->config + PCI_SUBSYSTEM_VENDOR_ID,
+-                 pci_default_sub_vendor_id);
++                 pc->vendor_id);
+     pci_set_word(pci_dev->config + PCI_SUBSYSTEM_ID,
+-                 pci_default_sub_device_id);
++                 pc->device_id);
+ }
+ 
+ /*
+diff --git a/hw/scsi/megasas.c b/hw/scsi/megasas.c
+index 9e712721f8..4ceaf7b934 100644
+--- a/hw/scsi/megasas.c
++++ b/hw/scsi/megasas.c
+@@ -48,7 +48,7 @@
+ #define MEGASAS_MAX_SECTORS 0xFFFF      /* No real limit */
+ #define MEGASAS_MAX_ARRAYS 128
+ 
+-#define MEGASAS_HBA_SERIAL "QEMU123456"
++#define MEGASAS_HBA_SERIAL "LSI1234567"
+ #define NAA_LOCALLY_ASSIGNED_ID 0x3ULL
+ #define IEEE_COMPANY_LOCALLY_ASSIGNED 0x525400
+ 
+@@ -782,9 +782,9 @@ static int megasas_ctrl_get_info(MegasasState *s, MegasasCmd *cmd)
+ 
+     memcpy(info.product_name, base_class->product_name, 24);
+     snprintf(info.serial_number, 32, "%s", s->hba_serial);
+-    snprintf(info.package_version, 0x60, "%s-QEMU", QEMU_HW_VERSION);
++    snprintf(info.package_version, 0x60, "%s-RAID", QEMU_HW_VERSION);
+     memcpy(info.image_component[0].name, "APP", 3);
+-    snprintf(info.image_component[0].version, 10, "%s-QEMU",
++    snprintf(info.image_component[0].version, 10, "%s-RAID",
+              base_class->product_version);
+     memcpy(info.image_component[0].build_date, "Apr  1 2014", 11);
+     memcpy(info.image_component[0].build_time, "12:34:56", 8);
+diff --git a/hw/scsi/mptconfig.c b/hw/scsi/mptconfig.c
+index 19d01f39fa..6f20eb9a37 100644
+--- a/hw/scsi/mptconfig.c
++++ b/hw/scsi/mptconfig.c
+@@ -190,11 +190,11 @@ size_t mptsas_config_manufacturing_0(MPTSASState *s, uint8_t **data, int address
+ {
+     return MPTSAS_CONFIG_PACK(0, MPI_CONFIG_PAGETYPE_MANUFACTURING, 0x00,
+                               "s16s8s16s16s16",
+-                              "QEMU MPT Fusion",
+-                              "2.5",
+-                              "QEMU MPT Fusion",
+-                              "QEMU",
+-                              "0000111122223333");
++                              "LSI MPT Fusion",
++                              "3.00",
++                              "LSI MPT Fusion",
++                              "LSI",
++                              "1234567890ABCDEF");
+ }
+ 
+ static
+@@ -280,7 +280,7 @@ static
+ size_t mptsas_config_io_unit_0(MPTSASState *s, uint8_t **data, int address)
+ {
+     PCIDevice *pci = PCI_DEVICE(s);
+-    uint64_t unique_value = 0x53504D554D4551LL;  /* "QEMUMPTx" */
++    uint64_t unique_value = 0x53504D4953494CLL;  /* "LSIMPTx" */
+ 
+     unique_value |= (uint64_t)pci->devfn << 56;
+     return MPTSAS_CONFIG_PACK(0, MPI_CONFIG_PAGETYPE_IO_UNIT, 0x00,
+diff --git a/hw/scsi/scsi-bus.c b/hw/scsi/scsi-bus.c
+index 1a6b181b9d..90427fc312 100644
+--- a/hw/scsi/scsi-bus.c
++++ b/hw/scsi/scsi-bus.c
+@@ -701,8 +701,8 @@ static bool scsi_target_emulate_inquiry(SCSITargetReq *r)
+         r->buf[3] = 2 | 0x10; /* HiSup, response data format */
+         r->buf[4] = r->len - 5; /* Additional Length = (Len - 1) - 4 */
+         r->buf[7] = 0x10 | (r->req.bus->info->tcq ? 0x02 : 0); /* Sync, TCQ.  */
+-        memcpy(&r->buf[8], "QEMU    ", 8);
+-        memcpy(&r->buf[16], "QEMU TARGET     ", 16);
++        memcpy(&r->buf[8], "LSI     ", 8);
++        memcpy(&r->buf[16], "LSI SAS Target   ", 16);
+         pstrcpy((char *) &r->buf[32], 4, QEMU_HW_VERSION);
+     }
+     return true;
+diff --git a/hw/scsi/scsi-disk.c b/hw/scsi/scsi-disk.c
+index 5ba5b46c4f..c00cbb20d1 100644
+--- a/hw/scsi/scsi-disk.c
++++ b/hw/scsi/scsi-disk.c
+@@ -2546,7 +2546,7 @@ static void scsi_realize(SCSIDevice *dev, Error **errp)
+         s->version = g_strdup(QEMU_HW_VERSION);
+     }
+     if (!s->vendor) {
+-        s->vendor = g_strdup("QEMU");
++        s->vendor = g_strdup("ATA");
+     }
+     if (s->serial && strlen(s->serial) > MAX_SERIAL_LEN) {
+         error_setg(errp, "The serial number can't be longer than %d characters",
+@@ -2610,7 +2610,7 @@ static void scsi_hd_realize(SCSIDevice *dev, Error **errp)
+     s->qdev.blocksize = s->qdev.conf.logical_block_size;
+     s->qdev.type = TYPE_DISK;
+     if (!s->product) {
+-        s->product = g_strdup("QEMU HARDDISK");
++        s->product = g_strdup("WDC WD2500AAKX");
+     }
+     scsi_realize(&s->qdev, errp);
+ }
+@@ -2637,7 +2637,7 @@ static void scsi_cd_realize(SCSIDevice *dev, Error **errp)
+     s->qdev.type = TYPE_ROM;
+     s->features |= 1 << SCSI_DISK_F_REMOVABLE;
+     if (!s->product) {
+-        s->product = g_strdup("QEMU CD-ROM");
++        s->product = g_strdup("DVDRAM GH24NSD0");
+     }
+     scsi_realize(&s->qdev, errp);
+ }
+diff --git a/hw/scsi/spapr_vscsi.c b/hw/scsi/spapr_vscsi.c
+index b4c8f94d22..33dac476de 100644
+--- a/hw/scsi/spapr_vscsi.c
++++ b/hw/scsi/spapr_vscsi.c
+@@ -721,8 +721,8 @@ static void vscsi_inquiry_no_target(VSCSIState *s, vscsi_req *req)
+     resp_data[3] = 0x02;   /* Resp data format */
+     resp_data[4] = 36 - 5; /* Additional length */
+     resp_data[7] = 0x10;   /* Sync transfers */
+-    memcpy(&resp_data[16], "QEMU EMPTY      ", 16);
+-    memcpy(&resp_data[8], "QEMU    ", 8);
++    memcpy(&resp_data[16], "No Device      ", 16);
++    memcpy(&resp_data[8], "LSI     ", 8);
+ 
+     req->writing = 0;
+     vscsi_preprocess_desc(req);
+diff --git a/hw/sd/sd.c b/hw/sd/sd.c
+index 37f6e0702b..629136fdda 100644
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -453,12 +453,12 @@ static void sd_set_scr(SDState *sd)
+ 
+ /* Card IDentification register */
+ 
+-#define MID     0xaa
+-#define OID     "XY"
+-#define PNM     "QEMU!"
+-#define PRV     0x01
+-#define MDT_YR  2006
+-#define MDT_MON 2
++#define MID     0x03
++#define OID     "SD"
++#define PNM     "SD32G"
++#define PRV     0x10
++#define MDT_YR  2023
++#define MDT_MON 6
+ 
+ static void sd_set_cid(SDState *sd)
+ {
+@@ -471,7 +471,7 @@ static void sd_set_cid(SDState *sd)
+     sd->cid[6] = PNM[3];
+     sd->cid[7] = PNM[4];
+     sd->cid[8] = PRV;       /* Fake product revision (PRV) */
+-    stl_be_p(&sd->cid[9], 0xdeadbeef); /* Fake serial number (PSN) */
++    stl_be_p(&sd->cid[9], 0x12345678); /* Fake serial number (PSN) */
+     sd->cid[13] = 0x00 |    /* Manufacture date (MDT) */
+         ((MDT_YR - 2000) / 10);
+     sd->cid[14] = ((MDT_YR % 10) << 4) | MDT_MON;
+@@ -490,7 +490,7 @@ static void emmc_set_cid(SDState *sd)
+     sd->cid[7] = PNM[4];
+     sd->cid[8] = PNM[4];
+     sd->cid[9] = PRV;       /* Fake product revision (PRV) */
+-    stl_be_p(&sd->cid[10], 0xdeadbeef); /* Fake serial number (PSN) */
++    stl_be_p(&sd->cid[10], 0x12345678); /* Fake serial number (PSN) */
+     sd->cid[14] = (MDT_MON << 4) | (MDT_YR - 1997); /* Manufacture date (MDT) */
+     sd->cid[15] = (sd_crc7(sd->cid, 15) << 1) | 1;
+ }
+diff --git a/hw/ufs/lu.c b/hw/ufs/lu.c
+index 3f3c9589ce..bf4e6c14bd 100644
+--- a/hw/ufs/lu.c
++++ b/hw/ufs/lu.c
+@@ -183,8 +183,8 @@ static int ufs_emulate_wlun_inquiry(UfsRequest *req, uint8_t *outbuf,
+     outbuf[5] = 0;
+     outbuf[6] = 0;
+     outbuf[7] = 0x2;
+-    strpadcpy((char *)&outbuf[8], 8, "QEMU", ' ');
+-    strpadcpy((char *)&outbuf[16], 16, "QEMU UFS", ' ');
++        strpadcpy((char *)&outbuf[8], 8, "Samsung", ' ');
++        strpadcpy((char *)&outbuf[16], 16, "Samsung UFS 3.1", ' ');
+     memset(&outbuf[32], 0, 4);
+ 
+     return SCSI_INQUIRY_LEN;
+diff --git a/hw/usb/canokey.c b/hw/usb/canokey.c
+index c3baedac2c..c6a19ff887 100644
+--- a/hw/usb/canokey.c
++++ b/hw/usb/canokey.c
+@@ -35,7 +35,7 @@ enum {
+ 
+ static const USBDescStrings desc_strings = {
+     [STR_MANUFACTURER]     = "canokeys.org",
+-    [STR_PRODUCT]          = "CanoKey QEMU",
++    [STR_PRODUCT]          = "CanoKey Classic",
+     [STR_SERIALNUMBER]     = "0"
+ };
+ 
+@@ -305,7 +305,7 @@ static void canokey_class_init(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "CanoKey QEMU";
++    uc->product_desc   = "CanoKey Classic";
+     uc->usb_desc       = &desc_canokey;
+     uc->handle_reset   = canokey_handle_reset;
+     uc->handle_control = canokey_handle_control;
+@@ -313,7 +313,7 @@ static void canokey_class_init(ObjectClass *klass, const void *data)
+     uc->handle_attach  = usb_desc_attach;
+     uc->realize        = canokey_realize;
+     uc->unrealize      = canokey_unrealize;
+-    dc->desc           = "CanoKey QEMU";
++    dc->desc           = "CanoKey Classic";
+     device_class_set_props(dc, canokey_properties);
+     set_bit(DEVICE_CATEGORY_MISC, dc->categories);
+ }
+diff --git a/hw/usb/dev-audio.c b/hw/usb/dev-audio.c
+index e18e0a1dfd..1a60de4a03 100644
+--- a/hw/usb/dev-audio.c
++++ b/hw/usb/dev-audio.c
+@@ -40,8 +40,8 @@
+ 
+ static void usb_audio_reinit(USBDevice *dev, unsigned channels);
+ 
+-#define USBAUDIO_VENDOR_NUM     0x46f4 /* CRC16() of "QEMU" */
+-#define USBAUDIO_PRODUCT_NUM    0x0002
++#define USBAUDIO_VENDOR_NUM     0x0d8c
++#define USBAUDIO_PRODUCT_NUM    0x013c
+ 
+ #define DEV_CONFIG_VALUE        1 /* The one and only */
+ 
+@@ -73,9 +73,9 @@ enum usb_audio_strings {
+ };
+ 
+ static const USBDescStrings usb_audio_stringtable = {
+-    [STRING_MANUFACTURER]       = "QEMU",
+-    [STRING_PRODUCT]            = "QEMU USB Audio",
+-    [STRING_SERIALNUMBER]       = "1",
++    [STRING_MANUFACTURER]       = "C-Media",
++    [STRING_PRODUCT]            = "C-Media USB Audio",
++    [STRING_SERIALNUMBER]       = "CM9876543210",
+     [STRING_CONFIG]             = "Audio Configuration",
+     [STRING_USBAUDIO_CONTROL]   = "Audio Device",
+     [STRING_INPUT_TERMINAL]     = "Audio Output Pipe",
+@@ -1004,7 +1004,7 @@ static void usb_audio_class_init(ObjectClass *klass, const void *data)
+     dc->vmsd          = &vmstate_usb_audio;
+     device_class_set_props(dc, usb_audio_properties);
+     set_bit(DEVICE_CATEGORY_SOUND, dc->categories);
+-    k->product_desc   = "QEMU USB Audio Interface";
++    k->product_desc   = "USB Audio Device";
+     k->realize        = usb_audio_realize;
+     k->handle_reset   = usb_audio_handle_reset;
+     k->handle_control = usb_audio_handle_control;
+diff --git a/hw/usb/dev-hid.c b/hw/usb/dev-hid.c
+index ae19d60203..1c814d2cf2 100644
+--- a/hw/usb/dev-hid.c
++++ b/hw/usb/dev-hid.c
+@@ -63,17 +63,17 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]     = "QEMU",
+-    [STR_PRODUCT_MOUSE]    = "QEMU USB Mouse",
+-    [STR_PRODUCT_TABLET]   = "QEMU USB Tablet",
+-    [STR_PRODUCT_KEYBOARD] = "QEMU USB Keyboard",
+-    [STR_SERIAL_COMPAT]    = "42",
++    [STR_MANUFACTURER]     = "Logitech",
++    [STR_PRODUCT_MOUSE]    = "Logitech G502 HERO",
++    [STR_PRODUCT_TABLET]   = "Logitech TouchPad",
++    [STR_PRODUCT_KEYBOARD] = "Logitech G710",
++    [STR_SERIAL_COMPAT]    = "0123456789AB",
+     [STR_CONFIG_MOUSE]     = "HID Mouse",
+     [STR_CONFIG_TABLET]    = "HID Tablet",
+     [STR_CONFIG_KEYBOARD]  = "HID Keyboard",
+-    [STR_SERIAL_MOUSE]     = "89126",
+-    [STR_SERIAL_TABLET]    = "28754",
+-    [STR_SERIAL_KEYBOARD]  = "68284",
++    [STR_SERIAL_MOUSE]     = "LZ1234567890",
++    [STR_SERIAL_TABLET]    = "LZ3456789012",
++    [STR_SERIAL_KEYBOARD]  = "LZ5678901234",
+ };
+ 
+ static const USBDescIface desc_iface_mouse = {
+@@ -368,8 +368,8 @@ static const USBDescMSOS desc_msos_suspend = {
+ 
+ static const USBDesc desc_mouse = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0xc077,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_MOUSE,
+@@ -382,8 +382,8 @@ static const USBDesc desc_mouse = {
+ 
+ static const USBDesc desc_mouse2 = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0xc077,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_MOUSE,
+@@ -397,8 +397,8 @@ static const USBDesc desc_mouse2 = {
+ 
+ static const USBDesc desc_tablet = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0x00b8,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_TABLET,
+@@ -411,8 +411,8 @@ static const USBDesc desc_tablet = {
+ 
+ static const USBDesc desc_tablet2 = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0x00b8,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_TABLET,
+@@ -426,8 +426,8 @@ static const USBDesc desc_tablet2 = {
+ 
+ static const USBDesc desc_keyboard = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0xc31c,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_KEYBOARD,
+@@ -440,8 +440,8 @@ static const USBDesc desc_keyboard = {
+ 
+ static const USBDesc desc_keyboard2 = {
+     .id = {
+-        .idVendor          = 0x0627,
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x046d,
++        .idProduct         = 0xc31c,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT_KEYBOARD,
+@@ -805,7 +805,7 @@ static void usb_tablet_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_tablet_realize;
+-    uc->product_desc   = "QEMU USB Tablet";
++    uc->product_desc   = "HID Tablet";
+     dc->vmsd = &vmstate_usb_ptr;
+     device_class_set_props(dc, usb_tablet_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+@@ -827,7 +827,7 @@ static void usb_mouse_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_mouse_realize;
+-    uc->product_desc   = "QEMU USB Mouse";
++    uc->product_desc   = "HID Mouse";
+     dc->vmsd = &vmstate_usb_ptr;
+     device_class_set_props(dc, usb_mouse_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+@@ -850,7 +850,7 @@ static void usb_keyboard_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_keyboard_realize;
+-    uc->product_desc   = "QEMU USB Keyboard";
++    uc->product_desc   = "HID Keyboard";
+     dc->vmsd = &vmstate_usb_kbd;
+     device_class_set_props(dc, usb_keyboard_properties);
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+diff --git a/hw/usb/dev-hub.c b/hw/usb/dev-hub.c
+index b45d571fa8..4b04b0069d 100644
+--- a/hw/usb/dev-hub.c
++++ b/hw/usb/dev-hub.c
+@@ -104,9 +104,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER] = "QEMU",
+-    [STR_PRODUCT]      = "QEMU USB Hub",
+-    [STR_SERIALNUMBER] = "314159",
++    [STR_MANUFACTURER] = "Intel",
++    [STR_PRODUCT]      = "Intel USB 3.0 Hub",
++    [STR_SERIALNUMBER] = "IN1234567890",
+ };
+ 
+ static const USBDescIface desc_iface_hub = {
+@@ -676,7 +676,7 @@ static void usb_hub_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_hub_realize;
+-    uc->product_desc   = "QEMU USB Hub";
++    uc->product_desc   = "USB Hub";
+     uc->usb_desc       = &desc_hub;
+     uc->find_device    = usb_hub_find_device;
+     uc->handle_reset   = usb_hub_handle_reset;
+diff --git a/hw/usb/dev-mtp.c b/hw/usb/dev-mtp.c
+index 1d8cfd32dc..cbcd010de4 100644
+--- a/hw/usb/dev-mtp.c
++++ b/hw/usb/dev-mtp.c
+@@ -246,8 +246,8 @@ typedef struct {
+ 
+ /* ----------------------------------------------------------------------- */
+ 
+-#define MTP_MANUFACTURER  "QEMU"
+-#define MTP_PRODUCT       "QEMU filesharing"
++#define MTP_MANUFACTURER  "Samsung"
++#define MTP_PRODUCT       "Samsung Mobile"
+ #define MTP_WRITE_BUF_SZ  (512 * KiB)
+ 
+ enum {
+@@ -263,7 +263,7 @@ enum {
+ static const USBDescStrings desc_strings = {
+     [STR_MANUFACTURER] = MTP_MANUFACTURER,
+     [STR_PRODUCT]      = MTP_PRODUCT,
+-    [STR_SERIALNUMBER] = "34617",
++    [STR_SERIALNUMBER] = "R58M1234567",
+     [STR_MTP]          = "MTP",
+     [STR_CONFIG_FULL]  = "Full speed config (usb 1.1)",
+     [STR_CONFIG_HIGH]  = "High speed config (usb 2.0)",
+@@ -361,8 +361,8 @@ static const USBDescMSOS desc_msos = {
+ 
+ static const USBDesc desc = {
+     .id = {
+-        .idVendor          = 0x46f4, /* CRC16() of "QEMU" */
+-        .idProduct         = 0x0004,
++        .idVendor          = 0x04e8,
++        .idProduct         = 0x6860,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT,
+@@ -2087,7 +2087,7 @@ static void usb_mtp_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_mtp_realize;
+-    uc->product_desc   = "QEMU USB MTP";
++    uc->product_desc   = "USB MTP Device";
+     uc->usb_desc       = &desc;
+     uc->cancel_packet  = usb_mtp_cancel_packet;
+     uc->handle_attach  = usb_desc_attach;
+diff --git a/hw/usb/dev-network.c b/hw/usb/dev-network.c
+index 568a6ff24c..5dfba03e37 100644
+--- a/hw/usb/dev-network.c
++++ b/hw/usb/dev-network.c
+@@ -43,13 +43,13 @@
+ /* Thanks to NetChip Technologies for donating this product ID.
+  * It's for devices with only CDC Ethernet configurations.
+  */
+-#define CDC_VENDOR_NUM          0x0525  /* NetChip */
+-#define CDC_PRODUCT_NUM         0xa4a1  /* Linux-USB Ethernet Gadget */
++#define CDC_VENDOR_NUM          0x0bda
++#define CDC_PRODUCT_NUM         0x8153
+ /* For hardware that can talk RNDIS and either of the above protocols,
+  * use this ID ... the windows INF files will know it.
+  */
+-#define RNDIS_VENDOR_NUM        0x0525  /* NetChip */
+-#define RNDIS_PRODUCT_NUM       0xa4a2  /* Ethernet/RNDIS Gadget */
++#define RNDIS_VENDOR_NUM        0x0bda
++#define RNDIS_PRODUCT_NUM       0x8153
+ 
+ enum usbstring_idx {
+     STRING_MANUFACTURER         = 1,
+@@ -99,16 +99,16 @@ enum usbstring_idx {
+ #define ETH_FRAME_LEN                   1514 /* Max. octets in frame sans FCS */
+ 
+ static const USBDescStrings usb_net_stringtable = {
+-    [STRING_MANUFACTURER]       = "QEMU",
+-    [STRING_PRODUCT]            = "RNDIS/QEMU USB Network Device",
+-    [STRING_ETHADDR]            = "400102030405",
+-    [STRING_DATA]               = "QEMU USB Net Data Interface",
+-    [STRING_CONTROL]            = "QEMU USB Net Control Interface",
+-    [STRING_RNDIS_CONTROL]      = "QEMU USB Net RNDIS Control Interface",
+-    [STRING_CDC]                = "QEMU USB Net CDC",
+-    [STRING_SUBSET]             = "QEMU USB Net Subset",
+-    [STRING_RNDIS]              = "QEMU USB Net RNDIS",
+-    [STRING_SERIALNUMBER]       = "1",
++    [STRING_MANUFACTURER]       = "Realtek",
++    [STRING_PRODUCT]            = "Realtek RTL8153",
++    [STRING_ETHADDR]            = "001234567890",
++    [STRING_DATA]               = "USB Net Data Interface",
++    [STRING_CONTROL]            = "USB Net Control Interface",
++    [STRING_RNDIS_CONTROL]      = "USB Net RNDIS Control Interface",
++    [STRING_CDC]                = "USB Net CDC",
++    [STRING_SUBSET]             = "USB Net Subset",
++    [STRING_RNDIS]              = "USB Net RNDIS",
++    [STRING_SERIALNUMBER]       = "RT1234567890",
+ };
+ 
+ static const USBDescIface desc_iface_rndis[] = {
+@@ -1417,7 +1417,7 @@ static void usb_net_class_initfn(ObjectClass *klass, const void *data)
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+     uc->realize        = usb_net_realize;
+-    uc->product_desc   = "QEMU USB Network Interface";
++    uc->product_desc   = "USB Ethernet Device";
+     uc->usb_desc       = &desc_net;
+     uc->handle_reset   = usb_net_handle_reset;
+     uc->handle_control = usb_net_handle_control;
+diff --git a/hw/usb/dev-serial.c b/hw/usb/dev-serial.c
+index b238cb7937..32e9f59030 100644
+--- a/hw/usb/dev-serial.c
++++ b/hw/usb/dev-serial.c
+@@ -119,10 +119,10 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]    = "QEMU",
+-    [STR_PRODUCT_SERIAL]  = "QEMU USB SERIAL",
+-    [STR_PRODUCT_BRAILLE] = "QEMU USB BAUM BRAILLE",
+-    [STR_SERIALNUMBER]    = "1",
++    [STR_MANUFACTURER]    = "FTDI",
++    [STR_PRODUCT_SERIAL]  = "FT232R USB UART",
++    [STR_PRODUCT_BRAILLE] = "Baum Braille Display",
++    [STR_SERIALNUMBER]    = "FTD123456789",
+ };
+ 
+ static const USBDescIface desc_iface0 = {
+@@ -663,7 +663,7 @@ static void usb_serial_class_initfn(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB Serial";
++    uc->product_desc   = "USB Serial Converter";
+     uc->usb_desc       = &desc_serial;
+     device_class_set_props(dc, serial_properties);
+ }
+@@ -683,7 +683,7 @@ static void usb_braille_class_initfn(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB Braille";
++    uc->product_desc   = "USB Braille Device";
+     uc->usb_desc       = &desc_braille;
+     device_class_set_props(dc, braille_properties);
+ }
+diff --git a/hw/usb/dev-smartcard-reader.c b/hw/usb/dev-smartcard-reader.c
+index 964c142d10..53a7bc3eb3 100644
+--- a/hw/usb/dev-smartcard-reader.c
++++ b/hw/usb/dev-smartcard-reader.c
+@@ -80,10 +80,10 @@ OBJECT_DECLARE_SIMPLE_TYPE(USBCCIDState, USB_CCID_DEV)
+ #define CCID_CONTROL_GET_CLOCK_FREQUENCIES  0x2
+ #define CCID_CONTROL_GET_DATA_RATES         0x3
+ 
+-#define CCID_PRODUCT_DESCRIPTION        "QEMU USB CCID"
+-#define CCID_VENDOR_DESCRIPTION         "QEMU"
++#define CCID_PRODUCT_DESCRIPTION        "Gemalto USB CCID"
++#define CCID_VENDOR_DESCRIPTION         "Gemalto"
+ #define CCID_INTERFACE_NAME             "CCID Interface"
+-#define CCID_SERIAL_NUMBER_STRING       "1"
++#define CCID_SERIAL_NUMBER_STRING       "GM1234567890"
+ /*
+  * Using Gemplus Vendor and Product id
+  * Effect on various drivers:
+@@ -419,9 +419,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]  = "QEMU",
+-    [STR_PRODUCT]       = "QEMU USB CCID",
+-    [STR_SERIALNUMBER]  = "1",
++    [STR_MANUFACTURER]  = "Gemalto",
++    [STR_PRODUCT]       = "Gemalto USB CCID",
++    [STR_SERIALNUMBER]  = "GM1234567890",
+     [STR_INTERFACE]     = "CCID Interface",
+ };
+ 
+@@ -1440,7 +1440,7 @@ static void ccid_class_initfn(ObjectClass *klass, const void *data)
+     HotplugHandlerClass *hc = HOTPLUG_HANDLER_CLASS(klass);
+ 
+     uc->realize        = ccid_realize;
+-    uc->product_desc   = "QEMU USB CCID";
++    uc->product_desc   = "USB Smart Card Reader";
+     uc->usb_desc       = &desc_ccid;
+     uc->handle_reset   = ccid_handle_reset;
+     uc->handle_control = ccid_handle_control;
+diff --git a/hw/usb/dev-storage.c b/hw/usb/dev-storage.c
+index 040cf15051..575e72a83f 100644
+--- a/hw/usb/dev-storage.c
++++ b/hw/usb/dev-storage.c
+@@ -47,9 +47,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER] = "QEMU",
+-    [STR_PRODUCT]      = "QEMU USB HARDDRIVE",
+-    [STR_SERIALNUMBER] = "1",
++    [STR_MANUFACTURER] = "SanDisk",
++    [STR_PRODUCT]      = "SanDisk Extreme",
++    [STR_SERIALNUMBER] = "AA0000012345",
+     [STR_CONFIG_FULL]  = "Full speed config (usb 1.1)",
+     [STR_CONFIG_HIGH]  = "High speed config (usb 2.0)",
+     [STR_CONFIG_SUPER] = "Super speed config (usb 3.0)",
+@@ -164,8 +164,8 @@ static const USBDescDevice desc_device_super = {
+ 
+ static const USBDesc desc = {
+     .id = {
+-        .idVendor          = 0x46f4, /* CRC16() of "QEMU" */
+-        .idProduct         = 0x0001,
++        .idVendor          = 0x0781,
++        .idProduct         = 0x5583,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT,
+@@ -590,7 +590,7 @@ static void usb_msd_class_initfn_common(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU USB MSD";
++    uc->product_desc   = "USB Mass Storage";
+     uc->usb_desc       = &desc;
+     uc->cancel_packet  = usb_msd_cancel_io;
+     uc->handle_attach  = usb_desc_attach;
+diff --git a/hw/usb/dev-uas.c b/hw/usb/dev-uas.c
+index 8576dfec96..87ed0959b3 100644
+--- a/hw/usb/dev-uas.c
++++ b/hw/usb/dev-uas.c
+@@ -170,9 +170,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER] = "QEMU",
+-    [STR_PRODUCT]      = "USB Attached SCSI HBA",
+-    [STR_SERIALNUMBER] = "27842",
++    [STR_MANUFACTURER] = "ASMedia",
++    [STR_PRODUCT]      = "ASM1051E SATA Bridge",
++    [STR_SERIALNUMBER] = "AS1234567890",
+     [STR_CONFIG_HIGH]  = "High speed config (usb 2.0)",
+     [STR_CONFIG_SUPER] = "Super speed config (usb 3.0)",
+ };
+@@ -320,8 +320,8 @@ static const USBDescDevice desc_device_super = {
+ 
+ static const USBDesc desc = {
+     .id = {
+-        .idVendor          = 0x46f4, /* CRC16() of "QEMU" */
+-        .idProduct         = 0x0003,
++        .idVendor          = 0x174c,
++        .idProduct         = 0x55aa,
+         .bcdDevice         = 0,
+         .iManufacturer     = STR_MANUFACTURER,
+         .iProduct          = STR_PRODUCT,
+diff --git a/hw/usb/dev-wacom.c b/hw/usb/dev-wacom.c
+index 14d07e8128..bee2719795 100644
+--- a/hw/usb/dev-wacom.c
++++ b/hw/usb/dev-wacom.c
+@@ -64,9 +64,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]     = "QEMU",
++    [STR_MANUFACTURER]     = "Wacom",
+     [STR_PRODUCT]          = "Wacom PenPartner",
+-    [STR_SERIALNUMBER]     = "1",
++    [STR_SERIALNUMBER]     = "WC1234567890",
+ };
+ 
+ static const uint8_t qemu_wacom_hid_report_descriptor[] = {
+@@ -231,7 +231,7 @@ static int usb_mouse_poll(USBWacomState *s, uint8_t *buf, int len)
+ 
+     if (!s->mouse_grabbed) {
+         s->eh_entry = qemu_add_mouse_event_handler(usb_mouse_event, s, 0,
+-                        "QEMU PenPartner tablet");
++                        "PenPartner tablet");
+         qemu_activate_mouse_event_handler(s->eh_entry);
+         s->mouse_grabbed = 1;
+     }
+@@ -269,7 +269,7 @@ static int usb_wacom_poll(USBWacomState *s, uint8_t *buf, int len)
+ 
+     if (!s->mouse_grabbed) {
+         s->eh_entry = qemu_add_mouse_event_handler(usb_wacom_event, s, 1,
+-                        "QEMU PenPartner tablet");
++                        "PenPartner tablet");
+         qemu_activate_mouse_event_handler(s->eh_entry);
+         s->mouse_grabbed = 1;
+     }
+@@ -425,7 +425,7 @@ static void usb_wacom_class_init(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU PenPartner Tablet";
++    uc->product_desc   = "Wacom PenPartner";
+     uc->usb_desc       = &desc_wacom;
+     uc->realize        = usb_wacom_realize;
+     uc->handle_reset   = usb_wacom_handle_reset;
+@@ -433,7 +433,7 @@ static void usb_wacom_class_init(ObjectClass *klass, const void *data)
+     uc->handle_data    = usb_wacom_handle_data;
+     uc->unrealize      = usb_wacom_unrealize;
+     set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
+-    dc->desc = "QEMU PenPartner Tablet";
++    dc->desc = "Wacom PenPartner";
+     dc->vmsd = &vmstate_usb_wacom;
+ }
+ 
+diff --git a/hw/usb/hcd-xhci-pci.c b/hw/usb/hcd-xhci-pci.c
+index c5446a4a5e..eedba58a5a 100644
+--- a/hw/usb/hcd-xhci-pci.c
++++ b/hw/usb/hcd-xhci-pci.c
+@@ -265,9 +265,9 @@ static void qemu_xhci_class_init(ObjectClass *klass, const void *data)
+ {
+     PCIDeviceClass *k = PCI_DEVICE_CLASS(klass);
+ 
+-    k->vendor_id    = PCI_VENDOR_ID_REDHAT;
+-    k->device_id    = PCI_DEVICE_ID_REDHAT_XHCI;
+-    k->revision     = 0x01;
++    k->vendor_id    = PCI_VENDOR_ID_NEC;
++    k->device_id    = PCI_DEVICE_ID_NEC_UPD720200;
++    k->revision     = 0x03;
+ }
+ 
+ static void qemu_xhci_instance_init(Object *obj)
+diff --git a/hw/usb/u2f.c b/hw/usb/u2f.c
+index d6291852f6..1033b130b6 100644
+--- a/hw/usb/u2f.c
++++ b/hw/usb/u2f.c
+@@ -34,8 +34,8 @@
+ #include "u2f.h"
+ 
+ /* U2F key Vendor / Product */
+-#define U2F_KEY_VENDOR_NUM     0x46f4 /* CRC16() of "QEMU" */
+-#define U2F_KEY_PRODUCT_NUM    0x0005
++#define U2F_KEY_VENDOR_NUM     0x1050
++#define U2F_KEY_PRODUCT_NUM    0x0407
+ 
+ enum {
+     STR_MANUFACTURER = 1,
+@@ -46,9 +46,9 @@ enum {
+ };
+ 
+ static const USBDescStrings desc_strings = {
+-    [STR_MANUFACTURER]     = "QEMU",
+-    [STR_PRODUCT]          = "U2F USB key",
+-    [STR_SERIALNUMBER]     = "0",
++    [STR_MANUFACTURER]     = "Yubico",
++    [STR_PRODUCT]          = "Yubico U2F",
++    [STR_SERIALNUMBER]     = "YB1234567890",
+     [STR_CONFIG]           = "U2F key config",
+     [STR_INTERFACE]        = "U2F key interface"
+ };
+@@ -322,7 +322,7 @@ static void u2f_key_class_init(ObjectClass *klass, const void *data)
+     DeviceClass *dc = DEVICE_CLASS(klass);
+     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
+ 
+-    uc->product_desc   = "QEMU U2F USB key";
++    uc->product_desc   = "U2F Security Key";
+     uc->usb_desc       = &desc_u2f_key;
+     uc->handle_reset   = u2f_key_handle_reset;
+     uc->handle_control = u2f_key_handle_control;
+@@ -330,7 +330,7 @@ static void u2f_key_class_init(ObjectClass *klass, const void *data)
+     uc->handle_attach  = usb_desc_attach;
+     uc->realize        = u2f_key_realize;
+     uc->unrealize      = u2f_key_unrealize;
+-    dc->desc           = "QEMU U2F key";
++    dc->desc           = "U2F Security Key";
+     dc->vmsd           = &vmstate_u2f_key;
+ }
+ 
+diff --git a/hw/virtio/virtio-pci.c b/hw/virtio/virtio-pci.c
+index bcab2d18b8..603a90f6b8 100644
+--- a/hw/virtio/virtio-pci.c
++++ b/hw/virtio/virtio-pci.c
+@@ -2081,8 +2081,8 @@ static void virtio_pci_device_plugged(DeviceState *d, Error **errp)
+         }
+         /*
+          * Legacy and transitional devices use specific subsystem IDs.
+-         * Note that the subsystem vendor ID (config + PCI_SUBSYSTEM_VENDOR_ID)
+-         * is set to PCI_SUBVENDOR_ID_REDHAT_QUMRANET by default.
++         * The subsystem vendor ID is set to the device's vendor ID
++         * (PCI_VENDOR_ID_REDHAT_QUMRANET) by default.
+          */
+         pci_set_word(config + PCI_SUBSYSTEM_ID, virtio_bus_get_vdev_id(bus));
+         if (proxy->trans_devid) {
+diff --git a/include/hw/acpi/aml-build.h b/include/hw/acpi/aml-build.h
+index f38e129719..ab891a2f0d 100644
+--- a/include/hw/acpi/aml-build.h
++++ b/include/hw/acpi/aml-build.h
+@@ -4,8 +4,9 @@
+ #include "hw/acpi/acpi-defs.h"
+ #include "hw/acpi/bios-linker-loader.h"
+ 
+-#define ACPI_BUILD_APPNAME6 "BOCHS "
+-#define ACPI_BUILD_APPNAME8 "BXPC    "
++#define ACPI_BUILD_APPNAME6 "ALASKA"
++#define ACPI_BUILD_APPNAME8 "A M I   "
++#define ACPI_BUILD_CREATOR_ID "AMI "
+ 
+ #define ACPI_BUILD_TABLE_FILE "etc/acpi/tables"
+ #define ACPI_BUILD_RSDP_FILE "etc/acpi/rsdp"
+diff --git a/include/hw/pci/pci_ids.h b/include/hw/pci/pci_ids.h
+index 16034aaa2c..801b12e1cc 100644
+--- a/include/hw/pci/pci_ids.h
++++ b/include/hw/pci/pci_ids.h
+@@ -241,9 +241,11 @@
+ #define PCI_DEVICE_ID_INTEL_82378        0x0484
+ #define PCI_DEVICE_ID_INTEL_82441        0x1237
+ #define PCI_DEVICE_ID_INTEL_82801AA_5    0x2415
++#define PCI_DEVICE_ID_INTEL_82801BA_6    0x2448
+ #define PCI_DEVICE_ID_INTEL_82801BA_11   0x244e
+ #define PCI_DEVICE_ID_INTEL_82801D       0x24CD
+ #define PCI_DEVICE_ID_INTEL_ESB_9        0x25ab
++#define PCI_DEVICE_ID_INTEL_SUNRISE_POINT_RP 0xa110
+ #define PCI_DEVICE_ID_INTEL_NVME         0x5845
+ #define PCI_DEVICE_ID_INTEL_82371SB_0    0x7000
+ #define PCI_DEVICE_ID_INTEL_82371SB_1    0x7010
+diff --git a/target/i386/cpu.c b/target/i386/cpu.c
+index c6fd1dc00e..b4364c3bb1 100644
+--- a/target/i386/cpu.c
++++ b/target/i386/cpu.c
+@@ -3555,7 +3555,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
+         .features[FEAT_8000_0001_ECX] =
+             CPUID_EXT3_LAHF_LM | CPUID_EXT3_SVM,
+         .xlevel = 0x8000000A,
+-        .model_id = "QEMU Virtual CPU version " QEMU_HW_VERSION,
++        .model_id = "Intel Xeon Processor (Cascadelake)",
+     },
+     {
+         .name = "phenom",
+@@ -3684,7 +3684,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
+         .features[FEAT_1_ECX] =
+             CPUID_EXT_SSE3,
+         .xlevel = 0x80000004,
+-        .model_id = "QEMU Virtual CPU version " QEMU_HW_VERSION,
++        .model_id = "Intel Pentium III Processor",
+     },
+     {
+         .name = "kvm32",
+@@ -3814,7 +3814,7 @@ static const X86CPUDefinition builtin_x86_defs[] = {
+         .features[FEAT_8000_0001_EDX] =
+             CPUID_EXT2_MMXEXT | CPUID_EXT2_3DNOW | CPUID_EXT2_3DNOWEXT,
+         .xlevel = 0x80000008,
+-        .model_id = "QEMU Virtual CPU version " QEMU_HW_VERSION,
++        .model_id = "AMD Athlon Processor",
+     },
+     {
+         .name = "n270",
+@@ -7261,7 +7261,7 @@ static void max_x86_cpu_initfn(Object *obj)
+     }
+     if (!env->cpuid_model[0]) {
+         object_property_set_str(OBJECT(cpu), "model-id",
+-                                "QEMU TCG CPU version " QEMU_HW_VERSION,
++                                "Intel Xeon Processor (Cascadelake)",
+                                 &error_abort);
+     }
+ }
