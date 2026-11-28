@@ -111,6 +111,8 @@ static UINT64 g_nativeMsrCost = 150;
 // TSC-deadline timers still compare the raw TSC, so the kernel tick
 // notices only NTP-scale divergence).
 static volatile LONG64 g_tscHiddenCycles = 0;
+// Raw TSC of the last compensated exit (for the decay window)
+static volatile UINT64 g_tscLastCompensatedExit = 0;
 // residual (late read -> VMRESUME + VM-entry hardware): ~300-500 fixed
 // with ~10-40 cycle variance (VM-entry hardware jitter = bare-metal
 // class sigma, audit S5.6-3). The fixed-constant design's flaw was the
@@ -1615,14 +1617,32 @@ extern "C" void LateTscCompensate(void)
 {
 #ifndef FAKE_COUNTERS
     PVM_STATE pState = &vmm::vGuestStates[CPU::GetCPUIndex(true)];
+    // Decay: if it's been >1ms since the last compensated exit, drain
+    // the accumulator toward zero. During EAC's timing loops (rapid
+    // CPUID/MSR exits) the offset accumulates and hides exit costs.
+    // Between loops, the offset decays so the guest TSC returns to
+    // real time, preventing permanent drift (and DWM desync). The
+    // drain rate (elapsed/50) returns the full offset to zero within
+    // ~50x the inactivity period - fast enough for the kernel, slow
+    // enough to not create a detectable backward TSC jump.
+    {
+        UINT64 now = __rdtsc();
+        UINT64 elapsed = now - g_tscLastCompensatedExit;
+        if (g_tscHiddenCycles && elapsed > 2500000) { // 1ms at ~2.5GHz
+            UINT64 drain = elapsed / 50;
+            if ((UINT64)g_tscHiddenCycles > drain)
+                _InterlockedExchangeAdd64(&g_tscHiddenCycles, -(LONG64)drain);
+            else
+                g_tscHiddenCycles = 0;
+        }
+    }
     if (pState->bCompensateExit) {
         pState->bCompensateExit = false;
-        // measured here: exit entry -> handler -> this point. Remaining
-        // unmeasured: the stub's register/XMM restores + VMRESUME +
-        // VM-entry hardware, covered by g_entryRemainderCycles
         ULONG64 lateCost = __rdtsc() - pState->tscExitStart + g_entryRemainderCycles;
-        if (lateCost > pState->exitNativeCost)
+        if (lateCost > pState->exitNativeCost) {
             _InterlockedExchangeAdd64(&g_tscHiddenCycles, (LONG64)(lateCost - pState->exitNativeCost));
+            g_tscLastCompensatedExit = __rdtsc();
+        }
         __vmx_vmwrite(TSC_OFFSET, (UINT64)(-(LONG64)g_tscHiddenCycles));
     }
 #endif
