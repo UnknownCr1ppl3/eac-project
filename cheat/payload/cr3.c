@@ -34,9 +34,12 @@ typedef struct _ScanCtx {
 #define MAX_DTB_CAND   16
 #define MAX_BASE_CAND  24
 
-static const u32 kSecBaseOffsets[] = { 0x2c0, 0x300, 0x340, 0x398, 0x520, 0x5e8 };
-static const u32 kPebOffsets[]     = { 0x338, 0x5c0, 0x628, 0x848 };
-static const u32 kDtbOffsets[]     = { 0x28, 0x388 };   // KPROCESS DTB / UserDTB
+static const u32 kSecBaseOffsets[] = { 0x2b0, 0x2c0, 0x300, 0x340, 0x520 };
+static const u32 kPebOffsets[]     = { 0x2e0, 0x338, 0x5c0, 0x628 };
+static const u32 kDtbOffsets[]     = { 0x28, 0x158 };  // KPROCESS DTB / UserDTB (26300 PDB)
+
+// exact ImageFileName offset for this build (26300 PDB); walk-back covers others
+#define EPROC_IMAGE_NAME_OFF 0x338u
 
 static int is_user_va(u64 v)
 {
@@ -100,6 +103,10 @@ int cr3_recover(const char* asciiName)
 
     u64 eprocCand[MAX_EPROC_CAND];
     u32 nEproc = 0;
+
+    // exact-offset candidate first (26300 PDB), then generic walk-back
+    if (nEproc < MAX_EPROC_CAND && ctx.hits[0].pa > EPROC_IMAGE_NAME_OFF)
+        eprocCand[nEproc++] = ctx.hits[0].pa - EPROC_IMAGE_NAME_OFF;
 
     for (u32 h = 0; h < ctx.n && nEproc < MAX_EPROC_CAND; h++)
     {

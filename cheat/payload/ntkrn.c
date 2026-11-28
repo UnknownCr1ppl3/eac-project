@@ -11,10 +11,16 @@
 DevoState g_devo = { 0 };
 
 NtRvaTable g_ntRva = {
-    // FILL FROM IDA PASS (build 26300). 0 = unavailable.
-    .mmUnloadedDrivers    = 0u,
-    .mmLastUnloadedDriver = 0u,
-    .piDdbCacheTable      = 0u,
+    // Derived from the public PDB for THIS exact kernel build (26300,
+    // ntkrnlmp.pdb GUID D9499DA34CF930A1AE6C5B9B7D5BB9FB1, msdl):
+    //   MmUnloadedDrivers    VA 0x140EF5730 -> RVA 0xEF5730
+    //   MmLastUnloadedDriver VA 0x140EF5738 -> RVA 0xEF5738
+    //   PiDDBCacheTable      VA 0x140FDB490 -> RVA 0xFDB490
+    //   PiDDBCacheTableLock  not present in publics; v1 policy is lock-free
+    //   in-place name destruction (torn reads see Length=0 = no match).
+    .mmUnloadedDrivers    = 0xEF5730u,
+    .mmLastUnloadedDriver = 0xEF5738u,
+    .piDdbCacheTable      = 0xFDB490u,
     .piDdbCacheTableLock  = 0u,
 };
 
