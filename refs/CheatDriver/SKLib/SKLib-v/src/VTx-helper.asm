@@ -2,6 +2,7 @@
 
 EXTERN VmExitHandler:PROC
 EXTERN VmResumeExec:PROC
+EXTERN LateTscCompensate:PROC
 EXTERN SaveContext:PROC	
 EXTERN RestoreContext:PROC
 EXTERN VmxLaunch:PROC
@@ -124,6 +125,13 @@ VmExitWrapper PROC FRAME
 	.ENDPROLOG
 
 	call VmExitHandler
+
+	; TSC offset compensation (2026-11-28): second call reuses the same
+	; 32-byte shadow window (after VmExitHandler returns, rsp is back at
+	; the home-space base, so the call pushes its return address at the
+	; same depth). Guest GPRs are still stack-resident here, so C-code
+	; register clobbering is safe - unlike after the pops below.
+	call LateTscCompensate
 
 	add rsp, 20h		; restore rsp
 

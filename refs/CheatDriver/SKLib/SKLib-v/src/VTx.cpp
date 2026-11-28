@@ -117,7 +117,7 @@ static volatile LONG64 g_tscHiddenCycles = 0;
 // epilogue-measured remainder: hundreds of cycles of variable return
 // path inflated the variance EAC can measure in a noise-free CR8=0xF
 // regime where bare-metal sigma is ~10-30 cycles
-static UINT64 g_entryRemainderCycles = 400;
+static UINT64 g_entryRemainderCycles = 1100;
 
 // CPUID/RDMSR/WRMSR/VMCALL VM-exit UNCONDITIONALLY in VMX non-root (SDM
 // 25.1.2 - there is no control bit for CPUID). But CR3-load/store exiting
@@ -1603,27 +1603,34 @@ PPML4T VTx::GetHostPml4t() {
     return paging::GetPML4Base(vmm::hostCR3);
 }
 
+// extern "C" so the asm stub can call it by its plain name. Called from
+// VmExitWrapper AFTER VmExitHandler and BEFORE the guest GPR restores:
+// C-clobbering is safe here because the guest registers are still
+// stack-resident. VmResumeExec itself must stay a register-clean leaf -
+// GPRs are NOT VMCS guest state, so whatever the physical registers hold
+// at VM-entry is what the guest gets; any call/intrinsic there corrupts
+// the guest's volatile registers (the 11:48 build's bug, caught before
+// that binary ever loaded).
+extern "C" void LateTscCompensate(void)
+{
+#ifndef FAKE_COUNTERS
+    PVM_STATE pState = &vmm::vGuestStates[CPU::GetCPUIndex(true)];
+    if (pState->bCompensateExit) {
+        pState->bCompensateExit = false;
+        // measured here: exit entry -> handler -> this point. Remaining
+        // unmeasured: the stub's register/XMM restores + VMRESUME +
+        // VM-entry hardware, covered by g_entryRemainderCycles
+        ULONG64 lateCost = __rdtsc() - pState->tscExitStart + g_entryRemainderCycles;
+        if (lateCost > pState->exitNativeCost)
+            _InterlockedExchangeAdd64(&g_tscHiddenCycles, (LONG64)(lateCost - pState->exitNativeCost));
+        __vmx_vmwrite(TSC_OFFSET, (UINT64)(-(LONG64)g_tscHiddenCycles));
+    }
+#endif
+}
+
 void VTx::VmResumeExec()
 {
     ULONG64 ErrorCode;
-
-#ifndef FAKE_COUNTERS
-    // Late TSC compensation (consumes the epilogue's flag), measured as
-    // close to VMRESUME as possible. The residual beyond this read = the
-    // last instructions + the VMRESUME instruction + VM-entry hardware,
-    // covered by g_entryRemainderCycles; its variance is VM-entry
-    // hardware jitter (~10-40 cycles, bare-metal class per S5.6-3).
-    {
-        PVM_STATE pState = &vmm::vGuestStates[CPU::GetCPUIndex(true)];
-        if (pState->bCompensateExit) {
-            pState->bCompensateExit = false;
-            ULONG64 lateCost = __rdtsc() - pState->tscExitStart + g_entryRemainderCycles;
-            if (lateCost > pState->exitNativeCost)
-                _InterlockedExchangeAdd64(&g_tscHiddenCycles, (LONG64)(lateCost - pState->exitNativeCost));
-            __vmx_vmwrite(TSC_OFFSET, (UINT64)(-(LONG64)g_tscHiddenCycles));
-        }
-    }
-#endif
 
     __vmx_vmresume();
 
