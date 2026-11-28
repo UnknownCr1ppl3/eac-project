@@ -165,6 +165,11 @@ static bool GetRecord(unsigned long long core, unsigned long long slot,
 }
 
 int main() {
+    // redirected stdout (powershell *> capture) is FULLY buffered by
+    // default: the startup lines sit in a 4KB stdio buffer and the log
+    // reads as empty while the monitor is alive (the 2026-11-27 test's
+    // blind probe log). Make it unbuffered like the ESP does.
+    setvbuf(stdout, nullptr, _IONBF, 0);
     if (!CPU::IsHypervOn(key)) {
         printf("[-] hypervisor not running\n");
         return 1;
@@ -193,8 +198,10 @@ int main() {
     // wait for the EAC driver (FG05: proper kernel module enumeration)
     MODULE_RANGE drv = {}, eacExe = {}, game = {};
     printf("[*] waiting for EasyAntiCheat_EOS.sys to load...\n");
-    for (;;) {
+    for (int wait = 0;; wait++) {
         if (FindDriver("EasyAntiCheat_EOS.sys", drv)) break;
+        if ((wait % 15) == 0)   // 30s heartbeat: liveness in the log
+            printf("[.] still waiting for the EAC driver (%ds)...\n", wait * 2);
         Sleep(2000);
     }
     printf("[+] EAC driver: 0x%llx-0x%llx\n", drv.base, drv.end);

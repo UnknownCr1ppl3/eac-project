@@ -95,6 +95,29 @@ void PowerCallback(PVOID pContext, PVOID arg1, PVOID arg2) {
 // native (bare-metal) CPUID cost in cycles, calibrated once in VTx::Init
 // before any core is virtualized
 static UINT64 g_nativeCpuidCost = 200;
+static UINT64 g_nativeMsrCost = 150;
+// 2026-11-28 TSC offset compensation: replaces the one-shot concealment.
+// Every compensated exit (CPUID / MSR read+write / VMCALL) subtracts its
+// cost from the guest-visible TSC through the VMCS TSC_OFFSET field:
+// RDTSC and RDTSCP execute natively (zero VM exits) with hardware
+// applying the offset, so timing pairs around the concealed instruction
+// measure bare-metal cost with no post-exit TSC jumps (the one-shot
+// design's flaw: a ~2900-cycle delta between back-to-back RDTSCs is
+// impossible on real hardware, and random-batch RDTSC analysis flags it
+// as an outlier). The accumulator is interlocked and shared across cores
+// so cross-core TSC reads stay within one exit's race window (sub-us,
+// comparable to real hardware cross-core skew). Guest wall-clock drifts
+// behind real time by the hidden total (ms-scale per hour; LAPIC
+// TSC-deadline timers still compare the raw TSC, so the kernel tick
+// notices only NTP-scale divergence).
+static volatile LONG64 g_tscHiddenCycles = 0;
+// residual (late read -> VMRESUME + VM-entry hardware): ~300-500 fixed
+// with ~10-40 cycle variance (VM-entry hardware jitter = bare-metal
+// class sigma, audit S5.6-3). The fixed-constant design's flaw was the
+// epilogue-measured remainder: hundreds of cycles of variable return
+// path inflated the variance EAC can measure in a noise-free CR8=0xF
+// regime where bare-metal sigma is ~10-30 cycles
+static UINT64 g_entryRemainderCycles = 400;
 
 // CPUID/RDMSR/WRMSR/VMCALL VM-exit UNCONDITIONALLY in VMX non-root (SDM
 // 25.1.2 - there is no control bit for CPUID). But CR3-load/store exiting
@@ -162,24 +185,6 @@ __forceinline static void LogProbeExit(PVM_STATE pState, ULONG64 rawReason, ULON
     InterlockedExchange(&pState->probeRingIdx, nextSeq + 1);
 }
 
-// arm one-shot TSC concealment: the next RDTSC/RDMSR(0x10) after the exit
-// that called this returns exit-entry TSC + the given native cost, making
-// the probe pair measure bare-metal time. RDTSC exiting is enabled for
-// exactly that one instruction and disabled again in its handler; every
-// other RDTSC (Windows QPC etc.) keeps executing natively at full speed.
-__forceinline static void ArmTscConceal(PVM_STATE pState, UINT64 nativeCost) {
-    UINT64 target = pState->tscExitStart + nativeCost;
-    if (target <= pState->tscLastConcealed)
-        target = pState->tscLastConcealed + 1;
-    pState->tscConcealTarget = target;
-    pState->bTscConcealArmed = true;
-
-    ULONG64 pb = 0;
-    __vmx_vmread(CPU_BASED_VM_EXEC_CONTROL, &pb);
-    if (!(pb & CPU_BASED_RDTSC_EXITING))
-        __vmx_vmwrite(CPU_BASED_VM_EXEC_CONTROL, pb | CPU_BASED_RDTSC_EXITING);
-}
-
 bool VTx::Init()
 {
     vmm::Init();
@@ -211,6 +216,23 @@ bool VTx::Init()
         if (best && best < 10000)
             g_nativeCpuidCost = best;
         DbgMsg("[TSC] native CPUID cost: %llu cycles", g_nativeCpuidCost);
+    }
+
+    // calibrate native RDMSR cost the same way (IA32_FEATURE_CONTROL is
+    // always readable; min-of-N filters interrupts)
+    {
+        UINT64 best = MAXUINT64;
+        for (int i = 0; i < 272; i++) {
+            UINT64 t0 = __rdtsc();
+            __readmsr(IA32_FEATURE_CONTROL);
+            UINT64 t1 = __rdtsc();
+            UINT64 d = t1 - t0;
+            if (d && d < best)
+                best = d;
+        }
+        if (best && best < 5000)
+            g_nativeMsrCost = best;
+        DbgMsg("[TSC] native RDMSR cost: %llu cycles", g_nativeMsrCost);
     }
 
     for (size_t i = 0; i < vmm::dwCores; i++)
@@ -249,6 +271,8 @@ bool VTx::Init()
         vmm::vGuestStates[i].tscConcealTarget = 0;
         vmm::vGuestStates[i].tscLastConcealed = 0;
         vmm::vGuestStates[i].bTscConcealArmed = false;
+        vmm::vGuestStates[i].bCompensateExit = false;
+        vmm::vGuestStates[i].exitNativeCost = 0;
         vmm::vGuestStates[i].dbgCrQualLast = 0;
         RtlZeroMemory(vmm::vGuestStates[i].dbgCrTypeCounts, sizeof(vmm::vGuestStates[i].dbgCrTypeCounts));
         vmm::vGuestStates[i].dbgEptGfnLast = 0;
@@ -741,9 +765,16 @@ bool VTx::VmcsSetup(PVM_STATE pState, PVOID GuestStack)
     __vmx_vmwrite(GUEST_IA32_DEBUGCTL, __readmsr(MSR_IA32_DEBUGCTL) & 0xFFFFFFFF);
     __vmx_vmwrite(GUEST_IA32_DEBUGCTL_HIGH, __readmsr(MSR_IA32_DEBUGCTL) >> 32);
 
-    /* Time-stamp counter control */
+    /* Time-stamp counter control: TSC_OFFSET starts at zero; the exit
+    epilogue's offset compensation refreshes it per concealed exit
+    (CPUID / MSR R/W / VMCALL) so guest RDTSC/RDTSCP run exit-free at
+    native speed with hardware applying the accumulated offset */
     __vmx_vmwrite(TSC_OFFSET, 0);
     __vmx_vmwrite(TSC_MULTIPLIER, 1.0f);
+    /* No exceptions intercepted (#DB etc. deliver natively - VMAware's
+    exception-latency ratio checks require it). Written explicitly rather
+    than relying on the zero-initialized VMCS region. */
+    __vmx_vmwrite(EXCEPTION_BITMAP, 0);
     __vmx_vmwrite(GUEST_PREEMPTION_TIMER_VALUE, MAXINT32);
 
     __vmx_vmwrite(PAGE_FAULT_ERROR_CODE_MASK, 0);
@@ -1276,11 +1307,8 @@ void VTx::VmExitHandler(PREGS pContext)
 
             VMExitHandlers::HandleCPUID(pContext);
 
-#ifndef FAKE_COUNTERS
-            // TSC concealment instead of offset charging: the next RDTSC
-            // returns exit-entry TSC + native CPUID cost; TSC_OFFSET stays 0
-            ArmTscConceal(pState, g_nativeCpuidCost);
-#endif
+            // TSC latency concealment moved to the exit epilogue's offset
+            // compensation: no per-read faking, no RDTSC exits, no jumps
 
             //Avoid CPUID taking less than ~80 cycles to execute
 #ifdef FAKE_COUNTERS
@@ -1290,12 +1318,9 @@ void VTx::VmExitHandler(PREGS pContext)
         }
         case EXIT_REASON_VMCALL:
         {
-            // TSC concealment: VMAware-class probes measure a wrong-key
-            // VMCALL (-> #UD) and must see the same instruction cost as on
-            // bare metal (a #UD fault is cheap - conceal with a small cost)
-#ifndef FAKE_COUNTERS
-            ArmTscConceal(pState, 100);
-#endif
+            // VMAware-class probes measure a wrong-key VMCALL (-> #UD):
+            // the exit round trip is hidden by the epilogue's offset
+            // compensation (VMCALL is in the compensated reason set)
             if (!vmcall::ValidateCommunicationKey(pContext->rax)) {
                 Exceptions::InjectException(EXCEPTION_VECTOR_UNDEFINED_OPCODE);
                 pState->bIncRip = false;
@@ -1363,12 +1388,16 @@ void VTx::VmExitHandler(PREGS pContext)
             }
 #endif
             if (pContext->rcx == IA32_TIME_STAMP_COUNTER) {
-                // RDMSR(0x10) must agree with RDTSC (hvdetecc
-                // vm.tscMsrEmulFail checks the pair's delta): consume the
-                // armed concealment like RDTSC does - the helper clears
-                // the armed flag AND the exit control together (FV04)
+                // RDMSR(0x10) coherence under TSC offset compensation: the
+                // raw MSR read bypasses TSC_OFFSET (only RDTSC/RDTSCP get
+                // it), so answer with rawTSC + the live VMCS offset -
+                // exactly what the guest's next RDTSC returns. The
+                // monotonicity guard covers the sub-us cross-core offset
+                // race window.
                 MSR msr = { 0 };
-                msr.Content = ConsumeTscConceal(pState);
+                ULONG64 curOffset = 0;
+                __vmx_vmread(TSC_OFFSET, &curOffset);
+                msr.Content = (ULONG64)((LONG64)__rdtsc() + (LONG64)curOffset);
                 if (msr.Content <= pState->tscLastConcealed)
                     msr.Content = pState->tscLastConcealed + 1;
                 pState->tscLastConcealed = msr.Content;
@@ -1391,12 +1420,8 @@ void VTx::VmExitHandler(PREGS pContext)
                     pState->bIncRip = false;   // #GP at the faulting RIP
                     break;
                 }
-                if ((pContext->rcx == 0x3A
-                    || (pContext->rcx >= 0x480 && pContext->rcx <= 0x48B))) {
-#ifndef FAKE_COUNTERS
-                    ArmTscConceal(pState, 100);
-#endif
-                }
+                // (latency concealment for these trapped VMX-detection MSR
+                // reads moved to the epilogue's offset compensation)
                 break;   // handled natively, RIP advances
             }
         }
@@ -1530,6 +1555,35 @@ void VTx::VmExitHandler(PREGS pContext)
 
         pState->lastTSC = __rdtsc();
 #endif
+
+#ifndef FAKE_COUNTERS
+        // TSC offset compensation (2026-11-28, replaces one-shot
+        // concealment): flag this exit for the LATE compensation in
+        // VmResumeExec (audit S5.6-3: a fixed epilogue-measured remainder
+        // leaves sigma ~200-500 cycles, and EAC's MeasureCpuidRdtscTiming
+        // measures in a noise-free CR8=0xF regime where bare-metal sigma
+        // is ~10-30. Measuring per-exit at exit-entry AND just before
+        // VMRESUME makes the guest-visible cost dynamic: bias and sigma
+        // collapse to VM-entry hardware variance, bare-metal class).
+        // CPUID and MSR exits keep the guest's instruction-latency view
+        // at bare-metal cost; VMCALL exits (invalid key -> injected #UD,
+        // VMAware-class probes) hide the full round trip because the #UD
+        // delivery itself runs natively in the guest on both bare metal
+        // and here. EPT-violation exits are deliberately NOT compensated:
+        // they occur in our own ESP process context (the identity-map
+        // read path), never inside EAC's timing loops.
+        pState->bCompensateExit =
+            (ExitReason == EXIT_REASON_CPUID
+            || ExitReason == EXIT_REASON_MSR_READ
+            || ExitReason == EXIT_REASON_MSR_WRITE
+            || ExitReason == EXIT_REASON_VMCALL);
+        if (pState->bCompensateExit) {
+            pState->exitNativeCost =
+                (ExitReason == EXIT_REASON_CPUID) ? g_nativeCpuidCost :
+                (ExitReason == EXIT_REASON_VMCALL) ? 0 :
+                g_nativeMsrCost;
+        }
+#endif
     }
 
 #ifndef FAKE_COUNTERS
@@ -1552,6 +1606,24 @@ PPML4T VTx::GetHostPml4t() {
 void VTx::VmResumeExec()
 {
     ULONG64 ErrorCode;
+
+#ifndef FAKE_COUNTERS
+    // Late TSC compensation (consumes the epilogue's flag), measured as
+    // close to VMRESUME as possible. The residual beyond this read = the
+    // last instructions + the VMRESUME instruction + VM-entry hardware,
+    // covered by g_entryRemainderCycles; its variance is VM-entry
+    // hardware jitter (~10-40 cycles, bare-metal class per S5.6-3).
+    {
+        PVM_STATE pState = &vmm::vGuestStates[CPU::GetCPUIndex(true)];
+        if (pState->bCompensateExit) {
+            pState->bCompensateExit = false;
+            ULONG64 lateCost = __rdtsc() - pState->tscExitStart + g_entryRemainderCycles;
+            if (lateCost > pState->exitNativeCost)
+                _InterlockedExchangeAdd64(&g_tscHiddenCycles, (LONG64)(lateCost - pState->exitNativeCost));
+            __vmx_vmwrite(TSC_OFFSET, (UINT64)(-(LONG64)g_tscHiddenCycles));
+        }
+    }
+#endif
 
     __vmx_vmresume();
 

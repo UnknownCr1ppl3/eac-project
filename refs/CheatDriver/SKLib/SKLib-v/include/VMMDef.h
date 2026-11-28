@@ -1298,6 +1298,8 @@ typedef struct _VM_STATE
     UINT64 tscConcealTarget;  // compensated value while armed
     UINT64 tscLastConcealed;  // monotonicity guard for consecutive reads
     bool bTscConcealArmed;
+    bool bCompensateExit;     // deferred late TSC compensation flag (VmResumeExec consumes)
+    UINT64 exitNativeCost;    // native cost for this exit's instruction (CPUID/MSR class)
     UINT64 tscChargeWindowStart; // TSC-charge budget window start
     UINT64 tscChargeBudget;   // remaining chargeable cycles in this window
     UINT64 lastViolationRIP;  // EPT toggle livelock breaker: last faulting RIP
